@@ -56,6 +56,7 @@ input,select,textarea{min-height:44px;padding:0 10px;border:1px solid var(--lin)
     <label><span>Período</span><select id="preset"><option value="7">Últimos 7 dias</option><option value="15">Últimos 15 dias</option><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="365">Último ano</option><option value="0">Datas escolhidas</option></select></label>
     <fieldset id="cx-datas"><legend>De / até</legend><div class="datas"><input type="date" id="de" aria-label="Data inicial"><input type="date" id="ate" aria-label="Data final"></div></fieldset>
     <label class="chk"><input type="checkbox" id="corr"><b>Corrigir viés</b></label>
+    <label class="chk" id="cx-era" hidden><input type="checkbox" id="era"><b>Completar com ERA5</b></label>
   </div></div>
 
   <style>
@@ -92,7 +93,7 @@ input,select,textarea{min-height:44px;padding:0 10px;border:1px solid var(--lin)
 
   <section class="campo" id="campo" aria-label="Erro de cada modelo ao longo do período"><div class="w">
     <div id="linhas"></div>
-    <div class="leg"><span class="rampa"><span id="leg-a"></span><div id="rampa"></div><span id="leg-b"></span></span><span class="rampa" id="leg-c" hidden><i style="width:22px;height:12px;border-radius:3px;background:light-dark(#d6dadd,#343a3f)"></i>previsto, ainda sem medição</span><span>O número é o erro médio absoluto. Toque em até três modelos para ver nas curvas abaixo.</span></div>
+    <div class="leg"><span class="rampa"><span id="leg-a"></span><div id="rampa"></div><span id="leg-b"></span></span><span class="rampa" id="leg-c" hidden><i style="width:22px;height:12px;border-radius:3px;background:light-dark(#d6dadd,#343a3f)"></i>previsto, ainda sem medição</span><span class="rampa" id="leg-d" hidden><i style="width:22px;height:0;border-top:2.5px dashed var(--mut)"></i>sem medição, ERA5 ajustado (tracejado ou itálico)</span><span>O número é o erro médio absoluto. Toque em até três modelos para ver nas curvas abaixo.</span></div>
   </div></section>
   <section class="w vazio" id="vazio" hidden><h2 id="vz-t"></h2><p id="vz-p"></p><div id="vz-b"></div></section>
 
@@ -134,6 +135,8 @@ input,select,textarea{min-height:44px;padding:0 10px;border:1px solid var(--lin)
     <div><h3>Máxima e mínima</h3><p>Da estação vêm os extremos reais dentro de cada hora. Dos modelos, o maior e o menor valor horário, o que tende a suavizar um pouco. Entram dias com pelo menos 20 horas medidas.</p></div>
     <div><h3>Modelos de IA</h3><p>AIFS, AIGFS e WeatherNext 2 saem de 6 em 6 horas e são interpolados para cada hora. Isso pesa contra eles na comparação horária e menos na máxima e na mínima do dia.</p></div>
     <div><h3>Correção de viés</h3><p>Desconta de cada modelo o erro médio dele nos 30 dias anteriores, separado por hora do dia. Só usa dias que já eram conhecidos quando a previsão foi feita, e precisa de pelo menos 7.</p></div>
+    <div><h3>Buracos da estação</h3><p>Onde a A735 não mediu, entra o ERA5 corrigido pelo desvio médio entre os dois na mesma hora e época do ano. Testado em trechos medidos e escondidos de propósito, ele errou 1,1 °C na hora e na máxima do dia. A chuva entra sem ajuste, e o ERA5 acerta mal a chuva localizada.</p></div>
+    <div><h3>Quem o ERA5 favorece</h3><p>Trocar a estação pelo ERA5 quase não muda o ranking de temperatura, umidade, vento e pressão, mas diferenças de 0,1 ou 0,2 °C entre dois modelos podem se inverter. Na chuva e na radiação, os modelos de IA treinados com ele ganham vantagem: no teste, o erro do AIFS na chuva caiu de 2,1 para 1,2 mm só com a troca. Desligue a opção para comparar só com medições.</p></div>
     <div><h3>Mesmo dia</h3><p>A opção 0 usa a rodada mais recente que havia para cada horário, com poucas horas de antecedência. Quem roda a cada 6 horas leva vantagem sobre quem roda a cada 12.</p></div>
     <div><h3>WeatherNext 3</h3><p id="nota-wn3">É a média de 64 cenários, o que suaviza extremos. O Open-Meteo não guarda as rodadas antigas dele, então o site salva a previsão dos próximos dias a cada visita, neste navegador. Assim as antecedências de 1 a 7 dias vão se formando.</p></div>
     <div><h3>Horários</h3><p>O INMET publica em UTC. Aqui tudo aparece no horário de Brasília. Vento e rajada foram convertidos de m/s para km/h.</p></div>
@@ -146,7 +149,7 @@ input,select,textarea{min-height:44px;padding:0 10px;border:1px solid var(--lin)
 <main id="v-climatologia" class="w clima" hidden>
   <h1 id="cl-t">O normal de cada mês em José Bonifácio</h1>
   <p id="cl-p" class="mut">Médias de 1991 a 2020 na reanálise ERA5, para comparar com o ano escolhido.</p>
-  <div class="fontes"><label><span class="mut">Fonte </span><select id="cl-f"><option value="est">Estação A735</option><option value="era">ERA5, 1991 a 2020</option></select></label><label><span class="mut">Ano </span><select id="cl-ano"></select></label></div>
+  <div class="fontes"><label><span class="mut">Fonte </span><select id="cl-f"><option value="estc">A735, completada com ERA5</option><option value="est">A735, só medições</option><option value="era">ERA5, 1991 a 2020</option></select></label><label><span class="mut">Ano </span><select id="cl-ano"></select></label></div>
   <div id="cl-vz" class="vazio" hidden></div>
   <div id="cl-corpo" hidden>
     <section class="bl"><header><h2>Máxima e mínima médias</h2><div class="chv" id="cl-ch"></div></header><svg id="g-cl-t" height="300" role="img" aria-label="Faixa normal de temperatura por mês e valores do ano"></svg></section>
@@ -155,7 +158,7 @@ input,select,textarea{min-height:44px;padding:0 10px;border:1px solid var(--lin)
   </div>
 </main>
 
-<footer><div class="w">Observação: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">INMET, estação automática A735</a>. Previsões e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Versão 1.5.</div></footer>
+<footer><div class="w">Observação: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">INMET, estação automática A735</a>. Previsões e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Versão 1.6.</div></footer>
 <div id="tip" hidden></div>
 
 <style>
@@ -244,7 +247,11 @@ const obs=new Map();
 const juntar=(h,r)=>{const v=obs.get(h);obs.set(h,v?r.map((x,i)=>x??v[i]??null):r)};
 if(AMOSTRA)AMOSTRA.obs.forEach((r,i)=>obs.set(AMOSTRA.t0+i,[...r,null,null]));
 const guardaObs=()=>gravar('obs',[...obs]);
-const vObs=(h,c)=>{const r=obs.get(h),x=r?.[c.c]??(c.dia&&c.c<3?r?.[0]:null);return ok(x)?x*(c.k||1):null};
+/* eraH: ERA5 ajustado à estação, só nas horas e variáveis que ela não mediu */
+const eraH=new Map, temEra=()=>!!srv?.eraAte, usaEra=()=>temEra()&&pref.era!==false;
+const cru=(r,c)=>{const x=r?.[c.c]??(c.dia&&c.c<3?r?.[0]:null);return ok(x)?x*(c.k||1):null};
+const vObs=(h,c)=>cru(obs.get(h),c)??(usaEra()?cru(eraH.get(h),c):null);
+const deEra=(e,c)=>{if(!usaEra())return false;if(!c.dia)return cru(obs.get(e),c)==null;let n=0;for(let h=hIni(e)+1;h<=hIni(e)+24;h++)if(cru(obs.get(h),c)!=null)n++;return n<20};
 const junta=(xs,modo)=>modo==='max'?Math.max(...xs):modo==='min'?Math.min(...xs):xs.reduce((s,x)=>s+x,0);
 const diaObs=(d,c)=>{const xs=[];for(let h=hIni(d)+1;h<=hIni(d)+24;h++){const x=vObs(h,c);if(ok(x))xs.push(x)}return xs.length>=20?junta(xs,c.dia):null};
 const pontas=()=>{let a=srv?.obsDe??1e9,b=srv?.obsAte??-1e9;for(const h of obs.keys()){if(h<a)a=h;if(h>b)b=h}return[a,b]};
@@ -304,16 +311,17 @@ let memoWN3={};
 function daFoto(api,lead,t0,n){return memoWN3[[api,lead,t0,n]]??=(()=>{const r=[];let tem=0;for(let i=0;i<n;i++){const t=t0+i;for(let k=fotos.length-1;k>=0;k--){const f=fotos[k],q=t-f.h;if(q<24*lead)continue;if(q>=24*lead+24)break;const x=f.v[api]?.[t-f.t0];if(ok(x)){r[i]=x;tem=1}break}}return tem?r:null})()}
 let vez=0, bloqueado=false;
 /* Hospedado no GitHub Pages, o site lê o que o robô coletou: dados/indice.json, obs.json e m/<variável>/<mês>.json */
-let srv=null, mesesSrv={}, primeira=null;
+let srv=null, mesesSrv={}, primeira=null, estacao=null;
 async function sincroniza(){
  if(!location.protocol.startsWith('http'))return false;
  try{const r=await fetch('dados/indice.json',{cache:'no-cache'});if(!r.ok)return false;const j=await r.json();if(!j.a735||srv?.v===j.v)return false;
-  anosLidos.clear();
+  anosLidos.clear();eraH.clear();estacao=null;
   srv={...j,de:deIso(j.de),ate:deIso(j.ate)};mesesSrv={};for(const k in blocos)if(blocos[k].srv)delete blocos[k];return true}catch{return false}}
 const anosLidos=new Set;
 async function garanteObs(a,b){if(!srv)return;
  await Promise.all((srv.anos||[]).filter(y=>y>=pt(a).a&&y<=pt(b+1).a&&!anosLidos.has(y)).map(async y=>{anosLidos.add(y);
-  try{for(const[h,...r]of await(await fetch(`dados/obs/${y}.json?v=${srv.v}`)).json()){const v=obs.get(h);obs.set(h,v?v.map((x,i)=>x??r[i]??null):r)}}catch{anosLidos.delete(y)}}))}
+  try{for(const[h,...r]of await(await fetch(`dados/obs/${y}.json?v=${srv.v}`)).json()){const v=obs.get(h);obs.set(h,v?v.map((x,i)=>x??r[i]??null):r)}}catch{anosLidos.delete(y)}
+  if(srv.anosEra?.includes(y))try{for(const[h,...r]of await(await fetch(`dados/era/${y}.json?v=${srv.v}`)).json())eraH.set(h,r)}catch{anosLidos.delete(y)}}))}
 const pegaMes=(api,ym)=>mesesSrv[api+ym]??=fetch(`dados/m/${api}/${ym}.json?v=${srv.v}`).then(r=>r.ok?r.json():null).catch(()=>null);
 async function mesclaSrv(bl,api,so){
  const ms=new Set,fim=(bl.b-bl.a+2)*24;for(let d=bl.a;d<=bl.b+1;d++)ms.add(iso(d).slice(0,7));
@@ -392,7 +400,7 @@ function avaliar(vk,lead){
  if(ch.length>2){const P=E.map((_,i)=>ch.every(s=>ok(s.P[i]))?med(ch.map(s=>s.P[i])):null),q=medidas(P,O,R,idx,c);if(q)L.push({m:REF.media,P,q})}
  const ip=idx.filter(i=>ok(R[i])),qp=medidas(R,O,R,ip,c);if(qp&&ip.length>=(c.dia?3:24)){qp.ganho=NaN;L.push({m:REF.pers,P:R,q:qp})}
  L.sort((x,y)=>(x.parcial||0)-(y.parcial||0)||x.q.mae-y.q.mae);
- return{c,E,O,R,L,n:idx.length,temObs:true}}
+ return{c,E,O,R,L,n:idx.length,idx,temObs:true}}
 
 /* ---------- cores ---------- */
 const lerTema=()=>{const x=getComputedStyle(document.documentElement).colorScheme;return x==='dark'||(x!=='light'&&matchMedia('(prefers-color-scheme:dark)').matches)};let noite=lerTema();const escuro=()=>noite;
@@ -418,19 +426,19 @@ function faixa(cv,P,O,c,E){const[g,w,h]=tela(cv),n=E.length;if(!w)return;
  if(n<=w)for(let i=0;i<n;i++){const e=err(i);if(e==null&&!ok(P[i]))continue;const x0=Math.round(i*w/n),x1=Math.round((i+1)*w/n),k=e==null?cinza:corErro(e,c.esc);g.fillStyle=`rgb(${k})`;const vao=c.dia?(w/n>12?2:0):hLoc(E[i])===23&&w/n*24>16?1:0;g.fillRect(x0,0,x1-x0-vao,h);
   if(c.dia&&w/n>=34){g.fillStyle=claro(k)?'#15181b':'#fff';g.font='600 15px "Barlow Semi Condensed",sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(fm(P[i],c.d),(x0+x1-vao)/2,h/2+1)}}
  else for(let x=0;x<w;x++){const xs=[];let so=0;for(let i=Math.floor(x*n/w);i<Math.max(Math.floor((x+1)*n/w),Math.floor(x*n/w)+1);i++){const e=err(i);if(e!=null)xs.push(e);else if(ok(P[i]))so=1}if(xs.length||so){g.fillStyle=`rgb(${xs.length?corErro(med(xs),c.esc):cinza})`;g.fillRect(x,0,1,h)}}}
-function faixaObs(cv,O,c,E){const[g,w,h]=tela(cv),n=E.length;if(!w)return;const topo=20,vs=O.filter(ok);if(!vs.length)return;let a=Math.min(...vs),b=Math.max(...vs);if(a===b)b=a+1;
+function faixaObs(cv,O,c,E,F){const[g,w,h]=tela(cv),n=E.length;if(!w)return;const topo=20,vs=O.filter(ok);if(!vs.length)return;let a=Math.min(...vs),b=Math.max(...vs);if(a===b)b=a+1;
  const x=i=>(i+.5)*w/n,y=v=>h-5-(v-a)/(b-a)*(h-topo-12);g.font='14px "Barlow Semi Condensed",sans-serif';g.textBaseline='top';
  const nd=per[1]-per[0]+1,pd=w/nd,passo=Math.max(1,Math.ceil((c.dia?38:52)/pd));
  for(let d=c.dia?Math.max(0,Math.ceil((17-pd/2)/pd)):0;d<nd;d+=passo){const p=pt(per[0]+d),X=d*pd;if(X>0&&X>w-(c.dia?18:42))break;g.fillStyle=apagada();if(!c.dia){g.globalAlpha=.35;g.fillRect(X,0,1,h);g.globalAlpha=1}g.textAlign=c.dia?'center':'left';g.fillText(pd*passo>70&&!c.dia?`${p.s} ${p.d}`:`${p.d}/${p.m+1}`,c.dia?X+pd/2:X+5,0)}
  g.strokeStyle=g.fillStyle=tinta();
- if(c.dia&&w/n>=34){g.font='600 17px "Barlow Semi Condensed",sans-serif';g.textAlign='center';g.textBaseline='middle';O.forEach((v,i)=>ok(v)&&g.fillText(fm(v,c.d),x(i)-1,h/2+12));return}
- g.lineWidth=2;g.lineJoin='round';g.beginPath();let on=0;O.forEach((v,i)=>{if(!ok(v)){on=0;return}on?g.lineTo(x(i),y(v)):g.moveTo(x(i),y(v));on=1});g.stroke()}
+ if(c.dia&&w/n>=34){g.font='600 17px "Barlow Semi Condensed",sans-serif';g.textAlign='center';g.textBaseline='middle';O.forEach((v,i)=>{if(!ok(v))return;g.fillStyle=F[i]?apagada():tinta();g.font=`${F[i]?'italic 500':'600'} 17px "Barlow Semi Condensed",sans-serif`;g.fillText(fm(v,c.d),x(i)-1,h/2+12)});return}
+ g.lineJoin='round';for(const f of[true,false]){g.lineWidth=f?1.5:2;g.strokeStyle=f?apagada():tinta();g.setLineDash(f&&w/n>2?[4,3]:[]);g.beginPath();let on=0;O.forEach((v,i)=>{if(!ok(v)||F[i]!==f){if(on&&f&&ok(v))g.lineTo(x(i),y(v));on=0;return}if(!on&&f&&ok(O[i-1]))g.moveTo(x(i-1),y(O[i-1])),on=1;on?g.lineTo(x(i),y(v)):g.moveTo(x(i),y(v));on=1});g.stroke()}g.setLineDash([])}
 function campo(){
- const{c,E,O,L}=R0,cx=$('linhas');cx.replaceChildren();const pint=[];
+ const{c,E,O,L,F}=R0,cx=$('linhas');cx.replaceChildren();const pint=[];
  const liga=(cv,m,P)=>{cv.onpointermove=ev=>{const r=cv.getBoundingClientRect(),i=Math.max(0,Math.min(E.length-1,Math.floor((ev.clientX-r.left)/r.width*E.length)));if(!ok(O[i])&&!(P&&ok(P[i])))return semDica();
-   dica(ev,quando(c,E[i]),P?[[m.n,`${fm(P[i],c.d)} ${c.un}`],['Medido',`${fm(O[i],c.d)} ${c.un}`],['Erro',ok(P[i])&&ok(O[i])?`${fs(P[i]-O[i],c.d)} ${c.un}`:'–']]:[['Medido',`${fm(O[i],c.d)} ${c.un}`]])};cv.onpointerleave=semDica};
+   dica(ev,quando(c,E[i]),P?[[m.n,`${fm(P[i],c.d)} ${c.un}`],[F[i]?'ERA5 ajustado':'Medido',`${fm(O[i],c.d)} ${c.un}`],['Erro',ok(P[i])&&ok(O[i])?`${fs(P[i]-O[i],c.d)} ${c.un}`:'–']]:[[F[i]?'ERA5 ajustado':'Medido',`${fm(O[i],c.d)} ${c.un}`]])};cv.onpointerleave=semDica};
  const cv0=cria('canvas',{role:'img','aria-label':'Valores medidos na estação'});
- cx.append(cria('div',{className:'lin obs'},cria('div',{},cria('b',{textContent:'Medido na A735'}),cria('small',{textContent:c.dia?c.n+', '+c.un:c.un})),cria('em'),cv0));liga(cv0);pint.push(()=>faixaObs(cv0,O,c,E));
+ cx.append(cria('div',{className:'lin obs'},cria('div',{},cria('b',{textContent:'Medido na A735'}),cria('small',{textContent:c.dia?c.n+', '+c.un:c.un})),cria('em'),cv0));liga(cv0);pint.push(()=>faixaObs(cv0,O,c,E,F));
  for(const l of L){const k=pref.sel.indexOf(l.m.id),cv=cria('canvas',{role:'img','aria-label':`Erro de ${l.m.n} ao longo do período`}),p=cria('i');if(k>=0){p.style.background=p.style.borderColor=COR[k]}
   const bt=cria('button',{className:'lin'+(l.m.ref?' ref':''),type:'button','aria-pressed':String(k>=0)},cria('span',{},cria('b',{},p,l.m.n),cria('small',{textContent:l.q0?`sem correção: ${fm(l.q0.mae,2)}`:l.parcial?'amostra parcial':l.m.s})),cria('em',{textContent:fm(l.q.mae,c.d<1?1:Math.max(c.d,c.esc<=6?2:1))}),cv);
   bt.onclick=()=>{const s=pref.sel,i=s.indexOf(l.m.id);if(i>=0)s[i]=null;else{const v=s.indexOf(null);if(v>=0)s[v]=l.m.id;else{s[pref.prox||0]=l.m.id;pref.prox=((pref.prox||0)+1)%3}}salvaPref();const foco=l.m.id;desenhar();[...cx.children].find(e=>e.dataset.id===foco)?.focus({preventScroll:true})};bt.dataset.id=l.m.id;
@@ -442,7 +450,7 @@ function campo(){
   cx.append(cria('div',{className:'lin ref falta'},cria('span',{},cria('b',{textContent:'WeatherNext 3'}),cria('small',{textContent:'Google, IA'})),cria('em',{textContent:'–'}),cria('span',{className:'aviso',textContent:x})))}
  pinta.campo=()=>pint.forEach(f=>f());pinta.campo();
  $('rampa').style.background=`linear-gradient(90deg,${RAMPA[escuro()?'es':'cl'].join(',')})`;
- $('leg-a').textContent=`previu ${c.esc} ${c.un} a menos`;$('leg-b').textContent=`${c.esc} ${c.un} a mais`;$('leg-c').hidden=!L.some(l=>!l.m.ref&&l.P.some((p,i)=>ok(p)&&!ok(O[i])))}
+ $('leg-a').textContent=`previu ${c.esc} ${c.un} a menos`;$('leg-b').textContent=`${c.esc} ${c.un} a mais`;$('leg-d').hidden=!F.some(Boolean);$('leg-c').hidden=!L.some(l=>!l.m.ref&&l.P.some((p,i)=>ok(p)&&!ok(O[i])))}
 
 /* ---------- curvas ---------- */
 const pinta={};
@@ -462,13 +470,15 @@ function curvas(svg,{n,S,rx,un,zero,dec=1,titulo,base0,banda}){
  svg.onpointerleave=()=>{m.setAttribute('visibility','hidden');semDica()}}
 const nomeDe=id=>(MODELOS.find(m=>m.id===id)||REF[id])?.n;
 function graficos(){
- const{c,E,O,L}=R0,esc=pref.sel.map((id,k)=>({l:L.find(l=>l.m.id===id),k,id})).filter(s=>s.l);
- const ch=$('chave');ch.replaceChildren();const it=(n,cor,t)=>{const i=cria('i',{className:t?'t':''});i.style.borderColor=cor;ch.append(cria('span',{},i,n))};it('Medido','var(--ink)');esc.forEach(s=>it(s.l.m.n,COR[s.k]));
+ const{c,E,O,L,F}=R0,temF=F.some(Boolean),esc=pref.sel.map((id,k)=>({l:L.find(l=>l.m.id===id),k,id})).filter(s=>s.l);
+ const ch=$('chave');ch.replaceChildren();const it=(n,cor,t)=>{const i=cria('i',{className:t?'t':''});i.style.borderColor=cor;ch.append(cria('span',{},i,n))};it('Medido','var(--ink)');if(temF)it('ERA5 ajustado','var(--mut)',1);esc.forEach(s=>it(s.l.m.n,COR[s.k]));
  const nd=per[1]-per[0]+1;
  // acima de 45 dias a curva horária vira um borrão: mostra a média de cada dia
  const porDia=!c.dia&&nd>45,dd=c.dia||porDia,resumo=v=>porDia?Array.from({length:nd},(_,d)=>{const xs=v.slice(d*24,d*24+24).filter(ok);return xs.length>=20?med(xs):null}):v;$('t-serie').textContent=porDia?'Previsto e medido, média do dia':'Previsto e medido';
+ const vO=resumo(O),fO=porDia?Array.from({length:nd},(_,d)=>F.slice(d*24,d*24+24).filter(Boolean).length>4):F,wO=nd>45?2:2.75;
+ const medidas2=[...(temF?[{nome:'ERA5 ajustado',v:vO.map((v,i)=>fO[i]?v:null),cor:'var(--mut)',w:wO,tr:1}]:[]),{nome:'Medido',v:vO.map((v,i)=>fO[i]?null:v),cor:'var(--ink)',w:wO}];
  pinta.serie=()=>{const W=$('g-serie').clientWidth,p=Math.max(1,Math.ceil(nd/Math.max(2,Math.floor((W-54)/58)))),rx=[],ponto=dd&&nd<=45;for(let d=0;d<nd;d+=p){const q=pt(per[0]+d);if(dd||d/nd*(W-54)<W-54-36)rx.push({i:dd?d:d*24,t:`${q.d}/${q.m+1}`,l:!dd})}
-  curvas($('g-serie'),{n:dd?nd:E.length,rx,un:c.un,dec:c.d,titulo:i=>porDia?curta(per[0]+i):quando(c,E[i]),banda:dd,S:[...esc.map(s=>({nome:s.l.m.n,v:resumo(s.l.P),cor:COR[s.k],pt:ponto})),{nome:'Medido',v:resumo(O),cor:'var(--ink)',w:nd>45?2:2.75,pt:ponto}]})};
+  curvas($('g-serie'),{n:dd?nd:E.length,rx,un:c.un,dec:c.d,titulo:i=>porDia?curta(per[0]+i):quando(c,E[i]),banda:dd,S:[...esc.map(s=>({nome:s.l.m.n,v:resumo(s.l.P),cor:COR[s.k],pt:ponto})),...medidas2.map(s=>({...s,pt:ponto}))]})};
  const porLead=LEADS.map(l=>new Map(avaliar(pref.v,l).L.map(x=>[x.m.id,x.q.mae]))),ids=[...new Set(porLead.flatMap(m=>[...m.keys()]))];
  pinta.lead=()=>curvas($('g-lead'),{n:8,banda:1,base0:1,un:c.un,dec:2,rx:LEADS.map((l,i)=>({i,t:String(l)})),titulo:i=>i?`${i} ${i>1?'dias':'dia'} antes`:'Mesmo dia',
   S:[...ids.filter(id=>!pref.sel.includes(id)&&id!=='pers').map(id=>({v:(porLead.map(m=>m.get(id)??null)),cor:'var(--mut)',w:1.25,op:.5,liga:1})),{nome:'Persistência',liga:1,v:(porLead.map(m=>m.get('pers')??null)),cor:'var(--mut)',tr:1},...esc.map(s=>({nome:s.l.m.n,v:(porLead.map(m=>m.get(s.id)??null)),cor:COR[s.k],w:2.5,pt:1,liga:1}))].filter(s=>s.v.some(ok))});
@@ -493,16 +503,16 @@ function estado(){
  $('parado').hidden=!bloqueado||!!srv||!!blocos[VARS[pref.v].api]?.vivo;$('parado').lastElementChild.textContent=`Você está vendo uma cópia de ${AMOSTRA?.em||'demonstração'}, porque o Claude ou a sua rede bloqueia o Open-Meteo. Baixe o index.html e abra no Chrome ou no Firefox para receber as novas.`;
  const bl=blocos[VARS[pref.v].api],uh=pontas()[1],hm=x=>new Date(x).toLocaleString('pt-BR',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'});
  $('estado').replaceChildren(...[bl&&(bl.vivo?`Previsões ${bl.srv?'coletadas':'buscadas'} em ${hm(bl.quando)}`:`Previsões de ${AMOSTRA?.em||'amostra'}`),
-  `Última medição: ${curta(diaDe(uh))}, ${hLoc(uh)}h`,bl?.vivo&&rodada&&`WeatherNext 3: rodada de ${curta(diaDe(rodada))}, ${hLoc(rodada)}h`].filter(Boolean).flatMap((x,i)=>i?[cria('br'),x]:[x]))}
+  `Última medição: ${curta(diaDe(uh))}, ${hLoc(uh)}h`,usaEra()&&`ERA5 até ${curta(diaDe(srv.eraAte-23))}`,bl?.vivo&&rodada&&`WeatherNext 3: rodada de ${curta(diaDe(rodada))}, ${hLoc(rodada)}h`].filter(Boolean).flatMap((x,i)=>i?[cria('br'),x]:[x]))}
 function desenhar(){
  noite=lerTema();
  controles();const c=VARS[pref.v],bl=blocos[c.api],cobre=bl&&bl.b>=per[0]&&bl.a<=per[1];
  if(cobre&&!Object.values(bl.d).some(m=>m[pref.lead])){pref.lead=LEADS.find(l=>Object.values(bl.d).some(m=>m[l]))??0;controles()}
- R0=avaliar(pref.v,pref.lead);const{L,O}=R0;
+ R0=avaliar(pref.v,pref.lead);const{L,O}=R0,F=R0.F=R0.E.map((e,i)=>ok(O[i])&&deEra(e,c));$('cx-era').hidden=!temEra();
  if($('prog').hidden)estado();
  $('resumo').textContent=$('ressalva').textContent='';
  if(!O.some(ok)){$('titulo').textContent=`Sem medição para ${c.a}`;
-  return vazio('A estação não registrou essa variável','A coluna está vazia nas leituras guardadas para o período.'+(c.c>8?' Na tabela do INMET, a A735 aparece sem chuva e sem radiação em toda a semana de 18 a 25 de dezembro de 2026.':'')+' Escolha outro período ou importe um CSV que tenha o dado.',[['Importar dados do INMET',()=>$('d-imp').showModal(),'p']])}
+  return vazio('A estação não registrou essa variável','A coluna está vazia nas leituras guardadas para o período.'+(c.c>8?' Na tabela do INMET, a A735 aparece sem chuva e sem radiação em toda a semana de 18 a 25 de dezembro de 2026.':'')+' Escolha outro período ou importe um CSV que tenha o dado.',[...(temEra()&&!usaEra()?[['Completar com ERA5',()=>{pref.era=true;$('era').checked=true;salvaPref();tudo()},'p']]:[]),['Importar dados do INMET',()=>$('d-imp').showModal(),temEra()&&!usaEra()?'':'p']])}
  if(!L.length){$('titulo').textContent=`Previsões para ${c.a}`;
   if(corrige_()&&$('prog').hidden&&cobre&&Object.values(bl.d).some(m=>m[pref.lead]))return vazio('Ainda não dá para corrigir o viés neste período','A correção aprende com os 30 dias anteriores e precisa de pelo menos 7 deles com medição. Escolha um período mais recente ou desligue a correção.',[['Desligar a correção',()=>{pref.corr=false;$('corr').checked=false;salvaPref();tudo()},'p']]);
   if(!$('prog').hidden)return vazio('Buscando no Open-Meteo','A primeira consulta de cada variável leva alguns segundos por modelo.');
@@ -512,11 +522,12 @@ function desenhar(){
  const reais=L.filter(l=>!l.m.ref&&!l.parcial),m1=reais[0],m2=reais[1],per_=L.find(l=>l.m.id==='pers'),de=c.esc<=6?1:c.d<1?0:1;
  if(!pref.sel||!pref.sel.some(id=>L.some(l=>l.m.id===id))){pref.sel=[0,1,2].map(i=>reais[i]?.m.id??null);if(!pref.sel.includes(WN3)&&reais.some(l=>l.m.id===WN3))pref.sel[2]=WN3}
  const cor=corrige_();$('campo').classList.toggle('comcorr',cor);
- $('titulo').textContent=cor?`Sem o viés, ${m1.m.n} é o que mais acerta ${c.a}`:`${m1.m.n} foi o que mais acertou ${c.a}`;
+ const nF=R0.idx.reduce((k,i)=>k+F[i],0),maisEra=nF>.5*m1.q.n;
+ $('titulo').textContent=maisEra?cor?`Sem o viés, ${m1.m.n} é o que mais se aproxima do ERA5 n${c.a}`:`${m1.m.n} foi o que mais se aproximou do ERA5 n${c.a}`:cor?`Sem o viés, ${m1.m.n} é o que mais acerta ${c.a}`:`${m1.m.n} foi o que mais acertou ${c.a}`;
  const quase=m2&&m2.q.mae-m1.q.mae<.05*m1.q.mae;
  $('resumo').textContent=`Errou ${fm(m1.q.mae,de)} ${c.un} em média, ${pref.lead?`com previsões feitas ${pref.lead} ${pref.lead>1?'dias':'dia'} antes`:'com previsões do mesmo dia'}.`+(quase?` ${m2.m.n} praticamente empatou.`:m2?` ${m2.m.n} vem em seguida, com ${fm(m2.q.mae,de)} ${c.un}.`:'')+(per_&&per_.q.mae<m1.q.mae?' Mesmo assim, repetir o valor medido antes teria errado menos.':'')+(()=>{const i=R0.E.length-1;return c.dia&&!c.chuva&&R0.E[i]===diaDe(hojeH())&&!ok(O[i])&&ok(m1.P[i])?` Para hoje, ele prevê ${fm(m1.P[i],c.d)} ${c.un}${cor?', já corrigido':''}.`:''})();
  const comp=[...new Set(R0.E.filter((_,i)=>ok(O[i])&&ok(m1.P[i])).map(e=>c.dia?e:diaDe(e)))],nd=comp.length,sem=MODELOS.filter(m=>bl.vivo&&m.id!==WN3&&!L.some(l=>l.m.id===m.id)).map(m=>m.n);
- $('ressalva').textContent=`${intervalo(comp[0],comp.at(-1))}, ${m1.q.n} ${c.dia?'dias comparados':'horas comparadas'}.`+(nd<20?` Com ${nd} dias, a ordem ainda pode mudar bastante.`:'')+(sem.length?` Sem esse dado para o período: ${sem.join(', ')}.`:'');
+ $('ressalva').textContent=`${intervalo(comp[0],comp.at(-1))}, ${m1.q.n} ${c.dia?'dias comparados':'horas comparadas'}${nF?`, ${nF===m1.q.n?(c.dia?'todos':'todas'):`${nF} ${c.dia?(nF>1?'deles':'dele'):(nF>1?'delas':'dela')}`} com o ERA5 no lugar da estação`:''}.`+(nF&&c.c>8?' Aqui ele favorece os modelos de IA treinados com ele, como o AIFS.':'')+(nd<20?` Com ${nd} dias, a ordem ainda pode mudar bastante.`:'')+(sem.length?` Sem esse dado para o período: ${sem.join(', ')}.`:'');
  campo();graficos();tabela()}
 async function tudo(forcar){ajustaPeriodo();if(srv)await garanteObs(per[0]-JAN-8,per[1]);desenhar();return buscar(forcar)}
 
@@ -525,13 +536,12 @@ let clima=null;
 const URLC=(a,b)=>`https://archive-api.open-meteo.com/v1/archive?latitude=${EST.lat}&longitude=${EST.lon}&elevation=${EST.alt}&start_date=${a}&end_date=${b}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&models=era5_seamless&timezone=America%2FSao_Paulo`;
 function resumeMeses(D){const g={};D.time.forEach((t,i)=>{const k=t.slice(0,7),o=g[k]??={x:[],n:[],c:0,k:0};if(ok(D.temperature_2m_max[i])){o.x.push(D.temperature_2m_max[i]);o.n.push(D.temperature_2m_min[i])}if(ok(D.precipitation_sum[i])){o.c+=D.precipitation_sum[i];o.k++}});
  return Object.fromEntries(Object.entries(g).filter(([,o])=>o.x.length).map(([k,o])=>[k,[med(o.x),med(o.n),o.c,o.k]]))}
-let estacao=null;
 async function abreClima(){
  await primeira;
  if(srv&&!estacao)try{estacao=await(await fetch('dados/estacao.json?v='+srv.v)).json();if(!Object.values(estacao.m).length)estacao=null}catch{}
- $('cl-f').parentNode.hidden=!estacao;if(!estacao)$('cl-f').value='era';else if(!$('cl-f').dataset.u)$('cl-f').value='est';
- return $('cl-f').value==='est'?mostraClima():abreEra()}
-const fonte=()=>$('cl-f').value==='est'&&estacao?estacao:clima;
+ $('cl-f').parentNode.hidden=!estacao;if(!estacao)$('cl-f').value='era';else{$('cl-f').options[0].hidden=!estacao.mc;if(!$('cl-f').dataset.u)$('cl-f').value=estacao.mc?'estc':'est'}
+ return $('cl-f').value!=='era'?mostraClima():abreEra()}
+const fonte=()=>{const f=$('cl-f').value;return f==='era'||!estacao?clima:f==='estc'&&estacao.mc?{...estacao,n:estacao.nc,m:estacao.mc,comp:1}:estacao};
 function mostraClima(){$('cl-vz').hidden=true;$('cl-corpo').hidden=false;const s=$('cl-ano'),anos=[...new Set(Object.keys(fonte().m).map(k=>k.slice(0,4)))].sort().reverse(),at=s.value;s.replaceChildren(...anos.map(a=>cria('option',{value:a,textContent:a})));s.value=anos.includes(at)?at:anos[0];desenhaClima()}
 async function abreEra(){
  const ano=new Date().getFullYear(),vz=$('cl-vz');
@@ -544,26 +554,27 @@ async function abreEra(){
   catch(e){if(!clima){const b=cria('button',{className:'b p',textContent:'Tentar de novo'});b.onclick=abreEra;vz.hidden=false;vz.replaceChildren(cria('p',{textContent:e instanceof TypeError?'Este ambiente não deixa o site consultar o Open-Meteo. Abra o arquivo index.html no navegador para carregar a climatologia.':'O Open-Meteo respondeu: '+e.message}),cria('div',{},b));return}}}
  if($('cl-f').value==='era')mostraClima()}
 function desenhaClima(){
- const F=fonte(),est=F&&F===estacao;if(!F||$('v-climatologia').hidden)return;const a=$('cl-ano').value,M=Array.from({length:12},(_,i)=>F.m[`${a}-${String(i+1).padStart(2,'0')}`]),N=F.n,ab=MES.map(m=>$('g-cl-t').clientWidth<420?m[0].toUpperCase():m.slice(0,3));
- const cheio=(i)=>M[i]&&M[i][3]>=(est?25:27)&&ok(N[i][0]),an=M.map((m,i)=>cheio(i)?(m[0]+m[1]-N[i][0]-N[i][1])/2:null),va=an.filter(ok);
+ const F=fonte(),est=F&&F!==clima,comp=est&&F.comp;if(!F||$('v-climatologia').hidden)return;const a=$('cl-ano').value,M=Array.from({length:12},(_,i)=>F.m[`${a}-${String(i+1).padStart(2,'0')}`]),N=F.n,ab=MES.map(m=>$('g-cl-t').clientWidth<420?m[0].toUpperCase():m.slice(0,3));
+ const mesJa=iso(diaDe(hojeH())).slice(0,7),cheio=(i)=>M[i]&&M[i][3]>=(est?25:27)&&ok(N[i][0])&&`${a}-${String(i+1).padStart(2,'0')}`<mesJa,eT=M.reduce((s,m)=>s+(m?.[4]||0),0),eC=M.reduce((s,m)=>s+(m?.[5]||0),0),an=M.map((m,i)=>cheio(i)?(m[0]+m[1]-N[i][0]-N[i][1])/2:null),va=an.filter(ok);
  $('cl-t').textContent=va.length?`${a} ficou ${fm(Math.abs(med(va)),1)}\u00a0°C ${med(va)>=0?'acima':'abaixo'} do normal${est?' na A735':''}`:'O normal de cada mês em José Bonifácio';
  const nx=est&&Object.values(F.rec).filter(r=>ok(r[0])).reduce((p,r)=>!p||r[0]>p[0]?r:p,null),nn=est&&Object.values(F.rec).filter(r=>ok(r[2])).reduce((p,r)=>!p||r[2]<p[2]?r:p,null),dt=x=>x.split('-').reverse().join('/');
- $('cl-p').textContent=est?`Média de ${va.length} ${va.length===1?'mês completo':'meses completos'}, comparada com todos os anos medidos na estação desde ${dt(F.de)}. Recordes da A735: ${fm(nx[0],1)}\u00a0°C em ${dt(nx[1])} e ${fm(nn[2],1)}\u00a0°C em ${dt(nn[3])}.`:`Média de ${va.length} meses completos na reanálise ERA5, comparada com 1991 a 2020. O ERA5 é um ponto de grade ao lado da estação, com dados até ${dt(clima.ate)}.`;
+ $('cl-p').textContent=est?`Média de ${va.length} ${va.length===1?'mês completo':'meses completos'}, comparada com todos os ${comp?'meses':'anos medidos na estação'} desde ${dt(F.de)}.${comp&&(eT||eC)?` Onde a A735 não mediu, entra o ERA5 ajustado a ela: em ${a} são ${eT} ${eT===1?'dia':'dias'} de temperatura e ${eC} de chuva.`:''} Recordes medidos na A735: ${fm(nx[0],1)}\u00a0°C em ${dt(nx[1])} e ${fm(nn[2],1)}\u00a0°C em ${dt(nn[3])}.`:`Média de ${va.length} meses completos na reanálise ERA5, comparada com 1991 a 2020. O ERA5 é um ponto de grade ao lado da estação, com dados até ${dt(clima.ate)}.`;
  const ch=$('cl-ch');ch.replaceChildren();[['Normal','var(--mut)',1],['Máxima de '+a,'var(--s2)'],['Mínima de '+a,'var(--s1)']].forEach(([n,c,t])=>{const i=cria('i',{className:t?'t':''});i.style.borderColor=c;ch.append(cria('span',{},i,n))});
  curvas($('g-cl-t'),{n:12,banda:1,un:'°C',rx:ab.map((t,i)=>({i,t})),titulo:i=>`${MES[i]} de ${a}`,S:[{nome:'Máxima normal',v:N.map(x=>x[0]),cor:'var(--mut)',tr:1},{nome:'Mínima normal',v:N.map(x=>x[1]),cor:'var(--mut)',tr:1},{nome:'Máxima',v:M.map(m=>m?.[0]??null),cor:'var(--s2)',pt:1},{nome:'Mínima',v:M.map(m=>m?.[1]??null),cor:'var(--s1)',pt:1}]});
- $('cl-ch2').replaceChildren(...[['Normal','var(--mut)',.45],[M.some(m=>ok(m?.[2]))?a:`${a}: sem chuva medida`,'var(--s1)',1]].map(([n,c,o])=>{const i=cria('i');i.style.borderColor=c;i.style.borderTopWidth='10px';i.style.width='12px';i.style.opacity=o;return cria('span',{},i,n)}));
+ $('cl-ch2').replaceChildren(...[['Normal','var(--mut)',.45],[!M.some(m=>ok(m?.[2]))?`${a}: sem chuva medida`:comp&&eC?`${a}, ${eC} dias do ERA5`:a,'var(--s1)',1]].map(([n,c,o])=>{const i=cria('i');i.style.borderColor=c;i.style.borderTopWidth='10px';i.style.width='12px';i.style.opacity=o;return cria('span',{},i,n)}));
  const g=$('g-cl-c'),W=g.clientWidth,H=220,e=44;g.replaceChildren();const mx=Math.max(...N.map(x=>x[2]||0),...M.map(m=>m?.[2]||0)),ys=passos(0,mx,4),y=v=>8+(1-v/ys.at(-1))*(H-36),bw=(W-e)/12;
  ys.forEach(v=>g.append(sv('line',{x1:e,x2:W,y1:y(v),y2:y(v),stroke:'var(--lin)'}),sv('text',{x:e-8,y:y(v)+5,'text-anchor':'end'},fm(v,0))));
  ab.forEach((t,i)=>{const X=e+i*bw,l=Math.min(22,bw*.36);[[N[i][2],'var(--mut)',.45],[M[i]?.[2],'var(--s1)',1]].forEach(([v,c,o],k)=>ok(v)&&g.append(sv('rect',{x:X+bw/2+(k?1:-l-1),y:y(v),width:l,height:Math.max(0,y(0)-y(v)),rx:2,fill:c,opacity:o})));g.append(sv('text',{x:X+bw/2,y:H-8,'text-anchor':'middle'},t))});
  g.onpointermove=ev=>{const i=Math.max(0,Math.min(11,Math.floor((ev.clientX-g.getBoundingClientRect().left-e)/bw)));dica(ev,`${MES[i]} de ${a}`,[['Chuva no mês',ok(M[i]?.[2])?fm(M[i][2],0)+' mm':'–','var(--s1)'],['Normal',ok(N[i][2])?fm(N[i][2],0)+' mm':'–','var(--mut)']])};g.onpointerleave=semDica;
- $('cl-tab').tHead.replaceChildren(cria('tr',{},...['Mês','Máxima (°C)','Desvio','Mínima (°C)','Desvio','Chuva (mm)','Desvio',...(est?['Recorde de máxima','Recorde de mínima','Anos na média']:[])].map((t,i)=>cria('th',{textContent:t,className:i?'':'name'}))));
- $('cl-tab').tBodies[0].replaceChildren(...MES.map((m,i)=>{const v=M[i],n=N[i],p=v&&!cheio(i);return cria('tr',{},cria('td',{className:'name',textContent:m+(p?' (parcial)':'')}),...[0,1,2].flatMap(k=>[cria('td',{textContent:fm(v?.[k],k<2?1:0)}),cria('td',{textContent:v&&ok(v[k])&&ok(n[k])&&!(p&&k===2)?fs(v[k]-n[k],k<2?1:0):'–'})]),...(est?[ok(F.rec[i][0])?`${fm(F.rec[i][0],1)} (${dt(F.rec[i][1])})`:'–',ok(F.rec[i][2])?`${fm(F.rec[i][2],1)} (${dt(F.rec[i][3])})`:'–',String(n[3])].map(x=>cria('td',{textContent:x})):[]))}))}
+ $('cl-tab').tHead.replaceChildren(cria('tr',{},...['Mês','Máxima (°C)','Desvio','Mínima (°C)','Desvio','Chuva (mm)','Desvio',...(comp?['Dias do ERA5','Na chuva']:[]),...(est?['Recorde de máxima','Recorde de mínima','Anos na média']:[])].map((t,i)=>cria('th',{textContent:t,className:i?'':'name'}))));
+ $('cl-tab').tBodies[0].replaceChildren(...MES.map((m,i)=>{const v=M[i],n=N[i],p=v&&!cheio(i);return cria('tr',{},cria('td',{className:'name',textContent:m+(p?' (parcial)':'')}),...[0,1,2].flatMap(k=>[cria('td',{textContent:fm(v?.[k],k<2?1:0)}),cria('td',{textContent:v&&ok(v[k])&&ok(n[k])&&!(p&&k===2)?fs(v[k]-n[k],k<2?1:0):'–'})]),...(comp?[v?String(v[4]||0):'–',v?String(v[5]||0):'–'].map(x=>cria('td',{textContent:x})):[]),...(est?[ok(F.rec[i][0])?`${fm(F.rec[i][0],1)} (${dt(F.rec[i][1])})`:'–',ok(F.rec[i][2])?`${fm(F.rec[i][2],1)} (${dt(F.rec[i][3])})`:'–',String(n[3])].map(x=>cria('td',{textContent:x})):[]))}))}
 
 /* ---------- eventos ---------- */
 $('variavel').append(...Object.entries(VARS).map(([k,v])=>cria('option',{value:k,textContent:v.n})));
 $('variavel').onchange=e=>{pref.v=e.target.value;erro='';salvaPref();desenhar();buscar()};
 $('preset').onchange=e=>{pref.preset=e.target.value;if(pref.preset==='0'){pref.de=$('de').value;pref.ate=$('ate').value}salvaPref();tudo()};
 for(const i of['de','ate'])$(i).onchange=()=>{if(!$('de').value||!$('ate').value)return;pref.preset='0';pref.de=$('de').value;pref.ate=$('ate').value;salvaPref();tudo()};
+$('era').checked=pref.era!==false;$('era').onchange=e=>{pref.era=e.target.checked;salvaPref();tudo()};
 $('corr').checked=pref.corr;$('corr').onchange=e=>{pref.corr=e.target.checked;salvaPref();tudo()};
 $('atualizar').onclick=()=>buscar(true).then(()=>{if(bloqueado)abreOM()});
 $('abrir-importar').onclick=()=>{$('di-m').textContent='';$('d-imp').showModal()};
@@ -580,7 +591,7 @@ const copia=async(b,t)=>{const o=b.textContent;try{await navigator.clipboard.wri
 $('cp-tab').onclick=e=>copia(e.target,[...$('tab').rows].map(r=>[...r.cells].map(c=>c.textContent).join('\t')).join('\n'));
 const csvN=x=>ok(x)?String(+x.toFixed(2)).replace('.',','):'';
 const carimbo=(c,e)=>c.dia?iso(e):`${iso(diaDe(e))} ${String(hLoc(e)).padStart(2,'0')}:00`;
-$('cp-csv').onclick=e=>{const{c,E,O,L}=R0;copia(e.target,[['data',`medido (${c.un})`,...L.map(l=>l.m.n)].join(';'),...E.map((x,i)=>[carimbo(c,x),csvN(O[i]),...L.map(l=>csvN(l.P[i]))].join(';'))].join('\n'))};
+$('cp-csv').onclick=e=>{const{c,E,O,L,F}=R0,temF=F.some(Boolean);copia(e.target,[['data',`medido (${c.un})`,...(temF?['fonte']:[]),...L.map(l=>l.m.n)].join(';'),...E.map((x,i)=>[carimbo(c,x),csvN(O[i]),...(temF?[ok(O[i])?F[i]?'ERA5 ajustado':'A735':'']:[]),...L.map(l=>csvN(l.P[i]))].join(';'))].join('\n'))};
 $('cp-obs').onclick=e=>copia(e.target,['Data;Hora (UTC);Temp. Ins. (C);Temp. Max. (C);Temp. Min. (C);Umi. Ins. (%);Pto Orvalho Ins. (C);Pressao Ins. (hPa);Vel. Vento (m/s);Dir. Vento;Raj. Vento (m/s);Radiacao (KJ/m2);Chuva (mm)',...[...obs].sort((a,b)=>a[0]-b[0]).map(([h,r])=>{const d=new Date(h*36e5).toISOString();return[d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4),d.slice(11,13)+'00',...r.map(csvN)].join(';')})].join('\n'));
 $('cl-ano').onchange=desenhaClima;$('cl-f').onchange=()=>{$('cl-f').dataset.u=1;abreClima()};
 const rota=()=>{const cl=location.hash==='#climatologia';$('v-validacao').hidden=cl;$('v-climatologia').hidden=!cl;document.querySelectorAll('.topo nav a').forEach(a=>(a.hash==='#climatologia')===cl?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));semDica();if(cl)abreClima();else redesenha()};
