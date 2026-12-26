@@ -38,6 +38,7 @@ Em alguns minutos o site abre em `https://SEU-USUARIO.github.io/a735/`.
 - **Buracos da estação:** o robô baixa o ERA5 todo dia, ajusta à A735 e completa as horas sem medição, com uns 6 dias de atraso. Quando o INMET publica a medição, ela toma o lugar do ERA5. No site, a chave Completar com ERA5 desliga isso.
 - **Previsões:** nada a fazer. Para forçar uma atualização, abra Actions, Atualizar site, Run workflow.
 - **Previsão combinada:** a cada execução, o robô junta os modelos numa previsão de máxima e mínima para 7 dias e anota em `dados/emitidas.json` o que publicou, para o site medir o acerto real dela.
+- **Rodada de cada modelo:** aparece na aba Previsão. Modelo com rodada de mais de 36 horas sai da combinada até se atualizar.
 - **Dias antigos:** para cada dia desde janeiro de 2024, o robô busca as previsões da época, até 300 dias por execução. O Open-Meteo não guarda previsões mais antigas que isso.
 - **WeatherNext 3:** o Open-Meteo guarda só a rodada mais recente. O robô salva as próximas, então a antecedência de 1 dia começa a ter dados no dia seguinte à primeira execução, e a de 7 dias, uma semana depois.
 
