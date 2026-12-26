@@ -157,7 +157,7 @@ input,select,textarea{min-height:44px;padding:0 10px;border:1px solid var(--lin)
 .trilho{--h:58px;position:relative;height:var(--h)}.trilho i{position:absolute;top:0;bottom:0;width:1px;background:var(--lin)}.eixo .trilho{height:20px}.eixo .trilho span{position:absolute;transform:translateX(-50%)}
 .trilho .cor{top:calc(var(--h)/2 - 2px);bottom:auto;height:4px;width:auto;background:var(--lin)}.trilho .fx{top:calc(var(--h)/2 - 3px);bottom:auto;height:6px;width:auto;border-radius:3px;opacity:.32}
 .trilho .pt{top:calc(var(--h)/2 - 7px);bottom:auto;width:14px;height:14px;border-radius:50%;margin-left:-7px;border:2px solid var(--bg)}.trilho .nm{top:calc(var(--h)/2 - 11px);bottom:auto;height:22px;width:2px;margin-left:-1px;background:var(--ink);opacity:.55}
-.quebra{white-space:normal;min-width:84px}#sit th,#sit td{white-space:normal;padding-inline:6px}#sit th:last-child,#sit td:last-child{padding-right:0}#sit .name{width:27%;padding-left:0}#sit{table-layout:fixed}
+.velha{color:var(--s2);font-weight:600}.quebra{white-space:normal;min-width:84px}#sit th,#sit td{white-space:normal;padding-inline:6px}#sit th:last-child,#sit td:last-child{padding-right:0}#sit .name{width:27%;padding-left:0}#sit{table-layout:fixed}
 .pvleg{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:12px;font-size:14px;color:var(--mut)}.pvleg span{display:flex;align-items:center;gap:7px}.pvleg i{flex:none}
 #v-previsao h2+p,.pvh+p{max-width:68ch;color:var(--mut);margin:6px 0 10px}.pvh{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;justify-content:space-between}
 @media(max-width:700px){.dia{grid-template-columns:72px 36px minmax(0,1fr) 36px;gap:0 10px;padding-top:4px}.trilho{--h:42px}.eixo .trilho span.par{display:none}.dia .v{font-size:21px}.dia .v:nth-child(3){text-align:right}.dia .ch{grid-row:2;grid-column:1/-1;margin:0 0 9px}.dia .ch:empty{display:none}.dia.eixo .ch{display:none}}
@@ -168,7 +168,7 @@ input,select,textarea{min-height:44px;padding:0 10px;border:1px solid var(--lin)
   <div class="dias" id="pv-dias"></div>
   <div class="pvleg"><span><i style="width:12px;height:12px;border-radius:50%;background:var(--s1)"></i>mínima</span><span><i style="width:12px;height:12px;border-radius:50%;background:var(--s2)"></i>máxima</span><span><i style="width:26px;height:6px;border-radius:3px;background:var(--mut);opacity:.45"></i>faixa que acertou 8 de cada 10 dias</span><span><i style="width:2px;height:16px;background:var(--ink);opacity:.55"></i>normal do mês</span></div>
   <section class="bl"><div class="pvh"><h2>O que cada modelo prevê</h2><div class="seg" id="pv-var"><button type="button" data-v="max" aria-pressed="true" style="padding:0 14px">Máxima</button><button type="button" data-v="min" aria-pressed="false" style="padding:0 14px">Mínima</button></div></div>
-    <p id="pv-mp"></p><div class="scroll"><table id="pv-mod"><thead></thead><tbody></tbody></table></div></section>
+    <p id="pv-mp"></p><div class="scroll"><table id="pv-mod"><thead></thead><tbody></tbody></table></div><p id="pv-rod" class="mut" style="margin-top:12px;max-width:68ch"></p></section>
   <section class="bl"><h2>Quanto ela costuma errar</h2><p id="pv-ep"></p><div class="scroll"><table id="pv-err"><thead></thead><tbody></tbody></table></div></section>
   <section class="bl" style="padding-bottom:20px"><h2>Como é feita</h2><p>Cada modelo perde o erro médio dele nos 30 dias anteriores e pesa conforme o que errou nos 90 anteriores: quem erra o dobro conta dezesseis vezes menos. A chuva não passa por correção e mostra só quantos modelos preveem 1 mm ou mais. É uma previsão automática: para avisos de tempo severo, consulte o INMET e a Defesa Civil.</p></section>
 </main>
@@ -185,7 +185,7 @@ input,select,textarea{min-height:44px;padding:0 10px;border:1px solid var(--lin)
   </div>
 </main>
 
-<footer><div class="w">Observação: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">INMET, estação automática A735</a>. Previsões e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Versão 1.9.</div></footer>
+<footer><div class="w">Observação: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">INMET, estação automática A735</a>. Previsões e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Versão 1.10.</div></footer>
 <div id="tip" hidden></div>
 
 <style>
@@ -382,8 +382,6 @@ async function buscar(forcar){
  if(Object.keys(novo.d).length){blocos[c.api]=novo;gravar('fc2:'+c.api,novo);erro=''}
  else erro=limite?'O Open-Meteo pediu uma pausa por excesso de consultas. Tente de novo em um minuto.':semRede?'rede':outro||'O Open-Meteo não tem previsões arquivadas para esse período.';
  desenhar();if(feitos)fotografar()}
-let rodada=null;
-async function rodadaWN3(){if(bloqueado)return;try{const j=await(await fetch('https://previous-runs-api.open-meteo.com/data/google_weathernext3_station_ensemble_mean/static/meta.json')).json();if(ok(j.last_run_initialisation_time)){rodada=j.last_run_initialisation_time/3600;if($('prog').hidden)estado()}}catch{}}
 let erro='';
 const mostraEstado=t=>$('estado').textContent=t;
 
@@ -543,7 +541,7 @@ function estado(){
  $('parado').hidden=!bloqueado||!!srv||!!blocos[VARS[pref.v].api]?.vivo;$('parado').lastElementChild.textContent=`Você está vendo uma cópia de ${AMOSTRA?.em||'demonstração'}, porque o Claude ou a sua rede bloqueia o Open-Meteo. Baixe o index.html e abra no Chrome ou no Firefox para receber as novas.`;
  const bl=blocos[VARS[pref.v].api],uh=pontas()[1],hm=x=>new Date(x).toLocaleString('pt-BR',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'});
  $('estado').replaceChildren(...[bl&&(bl.vivo?`Previsões ${bl.srv?'coletadas':'buscadas'} em ${hm(bl.quando)}`:`Previsões de ${AMOSTRA?.em||'amostra'}`),
-  `Última medição: ${curta(diaDe(uh))}, ${hLoc(uh)}h`,usaEra()&&`ERA5 até ${curta(diaDe(srv.eraAte-23))}`,bl?.vivo&&rodada&&`WeatherNext 3: rodada de ${curta(diaDe(rodada))}, ${hLoc(rodada)}h`].filter(Boolean).flatMap((x,i)=>i?[cria('br'),x]:[x]))}
+  `Última medição: ${curta(diaDe(uh))}, ${hLoc(uh)}h`,usaEra()&&`ERA5 até ${curta(diaDe(srv.eraAte-23))}`].filter(Boolean).flatMap((x,i)=>i?[cria('br'),x]:[x]))}
 function desenhar(){
  noite=lerTema();
  controles();const c=VARS[pref.v],bl=blocos[c.api],cobre=bl&&bl.b>=per[0]&&bl.a<=per[1];
@@ -602,12 +600,15 @@ function desenhaPrevisao(){
   t.onpointermove=ev=>dica(ev,nom(p.d),[['Máxima',`${fm(p.max.v,1)} °C`,'var(--s2)'],...(ma?[['faixa',`${fm(ma[0],1)} a ${fm(ma[1],1)} °C`]]:[]),['Mínima',`${fm(p.min.v,1)} °C`,'var(--s1)'],...(mi?[['faixa',`${fm(mi[0],1)} a ${fm(mi[1],1)} °C`]]:[]),...(n?[['Normal do mês',`${fm(n[1],1)} e ${fm(n[0],1)} °C`]]:[])]);t.onpointerleave=semDica;
   return cria('div',{className:'dia'},cria('b',{textContent:nom(p.d)}),cria('small',{className:'ch',textContent:p.chuva?p.chuva[0]?`chuva em ${p.chuva[0]} de ${p.chuva[1]} modelos${p.chuva[2]>=1?`, ${fm(p.chuva[2],0)} mm`:''}`:'sem chuva':''}),cria('span',{className:'v',textContent:fm(p.min.v,0)+'°'}),t,cria('span',{className:'v',textContent:fm(p.max.v,0)+'°'}))}));
  // modelos
- const am=L.find(p=>p.k===1)||L[0],ids=[...new Set(L.flatMap(p=>Object.keys(p[pvVar].m)))].sort((p,q)=>(am[pvVar].m[q]?.[1]||0)-(am[pvVar].m[p]?.[1]||0));
+ const am=L.find(p=>p.k===1)||L[0],rod=comb.rodadas||{},ids=[...new Set([...L.flatMap(p=>Object.keys(p[pvVar].m)),...Object.keys(rod)])].sort((p,q)=>(am[pvVar].m[q]?.[1]||0)-(am[pvVar].m[p]?.[1]||0));
  for(const b of $('pv-var').children){b.setAttribute('aria-pressed',b.dataset.v===pvVar);b.onclick=()=>{pvVar=b.dataset.v;desenhaPrevisao()}}
- $('pv-mod').tHead.replaceChildren(cria('tr',{},...['Modelo','Peso','Erro sem correção','Erro corrigido',...L.map(p=>nom(p.d))].map((t,i)=>cria('th',{textContent:t,className:i?i===2||i===3?'quebra':'':'name'}))));
+ $('pv-mod').tHead.replaceChildren(cria('tr',{},...['Modelo','Rodada','Peso','Erro sem correção','Erro corrigido',...L.map(p=>nom(p.d))].map((t,i)=>cria('th',{textContent:t,className:i?i===3||i===4?'quebra':'':'name'}))));
  const novos=ids.filter(id=>am[pvVar].m[id]?.[4]).map(nomeDe),um=novos.length===1;
  $('pv-mp').textContent='Valores em °C, já corrigidos. O peso segue o erro que sobra depois da correção, medido nos últimos 90 dias com previsões feitas 1 dia antes: um modelo que erra sempre para o mesmo lado é fácil de corrigir.'+(novos.length?` (*) ${novos.join(' e ')} ainda não ${um?'tem':'têm'} histórico de 1 dia antes: ${um?'o erro mostrado é':'os erros mostrados são'} do mesmo dia, e o peso fica limitado ao do melhor modelo.`:'');
- $('pv-mod').tBodies[0].replaceChildren(cria('tr',{},cria('td',{className:'name top',textContent:'Combinada'}),cria('td'),cria('td'),cria('td',{className:'top',textContent:fm(comb.erro[pvVar][1]?.m90,1)}),...L.map(p=>cria('td',{className:'top',textContent:fm(p[pvVar].v,1)}))),...ids.map(id=>cria('tr',{},cria('td',{className:'name',textContent:nomeDe(id)}),cria('td',{textContent:am[pvVar].m[id]?.[1]?am[pvVar].m[id][1]+'%':'–'}),...[2,3].map(k=>cria('td',{textContent:fm(am[pvVar].m[id]?.[k],1)+(am[pvVar].m[id]?.[4]?'*':'')})),...L.map(p=>cria('td',{textContent:p[pvVar].m[id]?fm(p[pvVar].m[id][0],1):'–'})))));
+ // rodada em UTC, como os centros a chamam: 12Z = 9h de Brasília
+ const velhas=ids.filter(id=>ok(rod[id])&&comb.em/36e5-rod[id]>comb.velha),nz=id=>{if(!ok(rod[id]))return'–';const x=new Date(rod[id]*36e5).toISOString();return `${+x.slice(8,10)}/${+x.slice(5,7)} ${x.slice(11,13)}Z`};
+ $('pv-rod').textContent=Object.values(rod).some(ok)?'Rodada é a hora em que o modelo começou o cálculo usado aqui, no horário universal: 12Z são 9h em Brasília.'+(velhas.length?` ${velhas.map(nomeDe).join(' e ')} ${velhas.length>1?'estão':'está'} fora da combinada, com rodada de mais de ${comb.velha} horas.`:''):'';
+ $('pv-mod').tBodies[0].replaceChildren(cria('tr',{},cria('td',{className:'name top',textContent:'Combinada'}),cria('td'),cria('td'),cria('td'),cria('td',{className:'top',textContent:fm(comb.erro[pvVar][1]?.m90,1)}),...L.map(p=>cria('td',{className:'top',textContent:fm(p[pvVar].v,1)}))),...ids.map(id=>cria('tr',{},cria('td',{className:'name',textContent:nomeDe(id)}),cria('td',{className:velhas.includes(id)?'velha':'',textContent:nz(id)}),cria('td',{textContent:am[pvVar].m[id]?.[1]?am[pvVar].m[id][1]+'%':'–'}),...[2,3].map(k=>cria('td',{textContent:fm(am[pvVar].m[id]?.[k],1)+(am[pvVar].m[id]?.[4]?'*':'')})),...L.map(p=>cria('td',{textContent:p[pvVar].m[id]?fm(p[pvVar].m[id][0],1):'–'})))));
  // erros
  const e1=comb.erro.max[1];$('pv-ep').textContent=e1?`Erro médio no último ano, contra ${e1.n} dias medidos na A735. Até a véspera de ${curta(deIso(comb.desde)).split(' ')[1]}, é uma simulação que só usa o que o robô já saberia em cada data. Dali em diante, conta a previsão publicada aqui.`:'';
  const cel=(e,m)=>e?.[m]?`${fm(e[m][1],1)} (${nomeDe(e[m][0])})`:'–';
@@ -696,7 +697,7 @@ document.fonts?.ready.then(()=>R0&&redesenha());
  const g=await ler('obs');if(g)for(const[h,r]of g)juntar(h,r);
  if(!srv)for(const api of new Set(Object.values(VARS).map(v=>v.api))){const b=await ler('fc2:'+api);if(b)blocos[api]=b}
  fotos=await ler('wn3')||[];
- cauda=true;await tudo();if(!bloqueado)fotografar();rodadaWN3()})();
+ cauda=true;await tudo();if(!bloqueado)fotografar()})();
 }
 </script>
 </body>

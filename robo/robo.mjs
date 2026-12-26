@@ -111,8 +111,8 @@ function climaEstacao(lista, extra) { // extra: dias completados pelo ERA5; os r
 }
 
 /* ---------- Open-Meteo ---------- */
-async function pedir(params) {
-  const u = `${BASE}/v1/forecast?latitude=${EST.lat}&longitude=${EST.lon}&elevation=${EST.alt}&timezone=America%2FSao_Paulo&timeformat=unixtime&${params}`;
+async function pedir(params, rota = `${BASE}/v1/forecast`) {
+  const u = `${rota}?latitude=${EST.lat}&longitude=${EST.lon}&elevation=${EST.alt}&timezone=America%2FSao_Paulo&timeformat=unixtime&${params}`;
   for (let t = 0; ; t++) {
     let r, j;
     try { r = await fetch(u, { signal: AbortSignal.timeout(120e3) }); j = await r.json().catch(() => null) } catch (e) { if (t >= 3) throw e; await espera(5e3 * (t + 1)); continue }
@@ -149,18 +149,29 @@ async function gravarDias() {
   }
   dias.clear();
 }
+/* rodada mais recente de cada modelo: onde o Open-Meteo publica a hora dela */
+const ENS = process.env.ENS_BASE || 'https://ensemble-api.open-meteo.com', META = { [WN3]: 'google_weathernext3_station_ensemble_mean', gfs_seamless: 'ncep_gfs013', icon_seamless: 'dwd_icon', ukmo_seamless: 'ukmo_global_deterministic_10km', gem_seamless: 'cmc_gem_gdps_15km', meteofrance_seamless: 'meteofrance_arpege_world025', jma_seamless: 'jma_gsm' };
+const VELHA = 36; // horas: rodada mais velha que isso não entra na previsão combinada
+let rotaWN3; // o servidor de conjuntos costuma ter o WeatherNext 3 um dia antes do servidor de previsões antigas
+async function rodadas() { // {modelo: hora da rodada, em horas desde 1970}
+  const ler = async (base, m) => { for (let t = 0; ; t++) try { const j = await (await fetch(`${base}/data/${META[m] || m}/static/meta.json`, { signal: AbortSignal.timeout(30e3) })).json(); return j.last_run_initialisation_time ? j.last_run_initialisation_time / 3600 : null } catch (e) { if (t >= 2) return null; await espera(3e3 * (t + 1)) } };
+  const R = {}; for (const m of MODELOS) R[m] = await ler(BASE, m);
+  const e = await ler(ENS, WN3); rotaWN3 = undefined; if (ok(e) && e >= (R[WN3] ?? 0)) { R[WN3] = e; rotaWN3 = `${ENS}/v1/ensemble` }
+  console.log('rodadas: ' + MODELOS.map(m => `${m.split('_').slice(0, 2).join('_')} ${ok(R[m]) ? new Date(R[m] * 36e5).toISOString().slice(5, 13) + 'Z' : '?'}`).join(', ')); return R;
+}
 async function rodadaWN3() { // antecedência N = última coleta feita pelo menos N×24 h antes
   const h0 = Math.ceil(AGORA / 36e5), d = diaDe(h0), vs = VARS.filter(v => v !== 'wind_gusts_10m');
-  const { hourly: H } = await pedir(`hourly=${vs.join(',')}&models=${WN3}&start_date=${iso(d)}&end_date=${iso(d + 8)}`); let n = 0;
+  const { hourly: H } = await pedir(`hourly=${vs.join(',')}&models=${WN3}&start_date=${iso(d)}&end_date=${iso(d + 8)}`, rotaWN3); let n = 0;
   for (let i = 0; i < H.time.length; i++) { const h = H.time[i] / 3600, l = Math.floor((h - h0) / 24); if (l >= 1 && l <= 7) for (const v of vs) if (ok(H[v]?.[i])) { await guarda(h, v, WN3, l, H[v][i]); n++ } }
   console.log(`WeatherNext 3: ${n} valores guardados para os próximos dias`);
 }
 
 /* ---------- previsão combinada ---------- */
-async function proximos(hoje) { // rodada mais recente de cada modelo para hoje e os próximos 7 dias
+async function proximos(hoje, rod) { // rodada mais recente de cada modelo para hoje e os próximos 7 dias
   const P = Array.from({ length: 8 }, () => ({ max: {}, min: {}, mm: {} }));
   for (const m of MODELOS) try {
-    const { hourly: H } = await pedir(`hourly=temperature_2m,precipitation&models=${m}&start_date=${iso(hoje)}&end_date=${iso(hoje + 8)}`), t0 = H.time[0] / 3600;
+    const { hourly: H } = await pedir(`hourly=temperature_2m,precipitation&models=${m}&start_date=${iso(hoje)}&end_date=${iso(hoje + 8)}`, m === WN3 ? rotaWN3 : undefined), t0 = H.time[0] / 3600;
+    if (ok(rod[m]) && AGORA / 36e5 - rod[m] > VELHA) { aviso(`${m}: rodada com mais de ${VELHA} h, fora da combinada`); continue }
     for (let k = 0; k < 8; k++) {
       const i = hIni(hoje + k) - t0, T = H.temperature_2m?.slice(i, i + 24).filter(ok) || [], C = H.precipitation?.slice(i + 1, i + 25).filter(ok) || [];
       if (T.length >= 22) { P[k].max[m] = Math.max(...T); P[k].min[m] = Math.min(...T) } if (C.length >= 22) P[k].mm[m] = C.reduce((s, x) => s + x, 0);
@@ -168,7 +179,7 @@ async function proximos(hoje) { // rodada mais recente de cada modelo para hoje 
   } catch (e) { aviso(`próximos dias, ${m}: ${e.message}`) }
   return P;
 }
-async function previsaoPropria(T, lista, hoje, est, prox) { // T: meses de temperature_2m já lidos
+async function previsaoPropria(T, lista, hoje, est, prox, rod) { // T: meses de temperature_2m já lidos
   const d0 = deIso(INICIO_PREVISOES), nd = hoje - d0, F = { max: [], min: [] };
   for (const l of LEADS) { F.max[l] = {}; F.min[l] = {} }
   for (const ym in T) for (const m in T[ym].d) for (const l in T[ym].d[m]) { const s = T[ym].d[m][l], ini = deIso(ym + '-01') - d0;
@@ -185,14 +196,14 @@ async function previsaoPropria(T, lista, hoje, est, prox) { // T: meses de tempe
   if (R.prox.some(Boolean)) await writeFile('dados/emitidas.json', JSON.stringify(livro, null, 1) + '\n');
   for (const v of ['max', 'min']) for (const l in livro[v]) for (const dia in livro[v][l]) { const S = R.serie[v][l], i = deIso(dia) - d0; while (S.length <= i) S.push(null); S[i] = livro[v][l][dia] } // o que já foi publicado para hoje e adiante
   const med = a => { a = [...a].sort((x, y) => x - y); return a.length ? a.length % 2 ? a[a.length >> 1] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2 : null };
-  let futuro = { em: AGORA, hoje: iso(hoje), prox: prox.map((p, k) => { const c = Object.values(p.mm); return { dia: iso(hoje + k), max: R.prox[k]?.max || null, min: R.prox[k]?.min || null, chuva: c.length ? [c.filter(x => x >= 1).length, c.length, +med(c).toFixed(1)] : null, mm: Object.fromEntries(Object.entries(p.mm).map(([m, x]) => [m, +x.toFixed(1)])) } }) };
+  let futuro = { em: AGORA, hoje: iso(hoje), rodadas: rod, velha: VELHA, prox: prox.map((p, k) => { const c = Object.values(p.mm); return { dia: iso(hoje + k), max: R.prox[k]?.max || null, min: R.prox[k]?.min || null, chuva: c.length ? [c.filter(x => x >= 1).length, c.length, +med(c).toFixed(1)] : null, mm: Object.fromEntries(Object.entries(p.mm).map(([m, x]) => [m, +x.toFixed(1)])) } }) };
   if (futuro.prox[1]?.max) await writeFile('dados/previsao.json', JSON.stringify(futuro) + '\n'); else futuro = await lerJson('dados/previsao.json', futuro); // sem coleta agora: mantém a última previsão, com a hora dela
   const primeira = Object.values(livro.max).flatMap(o => Object.keys(o)).sort()[0];
   return { d0, serie: R.serie, erro: R.erro, desde: primeira, ...futuro };
 }
 
 /* ---------- site ---------- */
-async function montar(lista, hoje, comObs, est, prox) {
+async function montar(lista, hoje, comObs, est, prox, rod) {
   await rm('_site', { recursive: true, force: true }); await mkdir('_site/dados', { recursive: true });
   await copyFile('index.html', '_site/index.html');
   const nomes = (await readdir('dados/dias')).filter(n => /^\d{4}-\d\d-\d\d\.json$/.test(n)).sort(), prontos = new Set, meses = {}, inicio = {};
@@ -207,7 +218,7 @@ async function montar(lista, hoje, comObs, est, prox) {
   for (const f of (await readdir('dados/obs')).filter(n => /^\d{4}\.json$/.test(n)).sort()) { anos.push(+f.slice(0, 4)); await writeFile('_site/dados/obs/' + f, JSON.stringify(await lerJson('dados/obs/' + f, []))) }
   await writeFile('_site/dados/estacao.json', JSON.stringify(climaEstacao(lista, est?.dias)));
   await mkdir('_site/dados/era', { recursive: true }); for (const ano in est?.horas || {}) await writeFile(`_site/dados/era/${ano}.json`, JSON.stringify(est.horas[ano]));
-  let comb = false; try { await writeFile('_site/dados/combinada.json', JSON.stringify(await previsaoPropria(meses.temperature_2m || {}, lista, hoje, est, prox || []))); comb = true } catch (e) { aviso(`previsão combinada: ${e.message}`) }
+  let comb = false; try { await writeFile('_site/dados/combinada.json', JSON.stringify(await previsaoPropria(meses.temperature_2m || {}, lista, hoje, est, prox || [], rod || {}))); comb = true } catch (e) { aviso(`previsão combinada: ${e.message}`) }
   const min = deIso(INICIO_PREVISOES); let de = hoje; while (de > min && (prontos.has(de - 1) || !comObs.has(de - 1))) de--; while (de < hoje && !prontos.has(de)) de++;
   await writeFile('_site/dados/indice.json', JSON.stringify({ a735: 2, v: AGORA, geradoEm: AGORA, coletadoEm: (await lerJson('dados/estado.json', {})).coletadoEm || null, de: iso(de), ate: iso(prontos.has(hoje) ? hoje : hoje - 1), anos, comb, obsDe: lista[0]?.[0], obsAte: lista.at(-1)?.[0], ...(est ? { eraAte: est.ate, anosEra: Object.keys(est.horas).map(Number) } : {}), inicio, repo: process.env.GITHUB_REPOSITORY || '' }));
   console.log(`site montado: previsões de ${iso(de)} a ${iso(hoje)}, ${lista.length} horas medidas${est ? `, ${est.nh} completadas pelo ERA5` : ''}`);
@@ -217,9 +228,9 @@ async function principal() {
   await mkdir('dados/dias', { recursive: true });
   const lista = await observacoes(), agoraH = Math.floor(AGORA / 36e5), hoje = diaDe(agoraH);
   let est = null; try { est = completar(lista, await atualizarEra(EST, AGORA, FUNDACAO, aviso), deIso(INICIO_PREVISOES)) } catch (e) { aviso(`ERA5: ${e.message}`) }
-  const feitos = await previsoes(hoje - 3, hoje + 1); let bons = feitos;
+  const rod = await rodadas(), feitos = await previsoes(hoje - 3, hoje + 1); let bons = feitos;
   try { await rodadaWN3(); bons++ } catch (e) { aviso(`WeatherNext 3: ${e.message}`) }
-  const prox = await proximos(hoje), estado = await lerJson('dados/estado.json', {}); // coleta boa: previsões recentes e próximos dias, com no máximo 2 modelos faltando
+  const prox = await proximos(hoje, rod), estado = await lerJson('dados/estado.json', {}); // coleta boa: previsões recentes e próximos dias, com no máximo 2 modelos faltando
   if (feitos >= MODELOS.length - 2 && Object.keys(prox[1].max).length >= MODELOS.length - 2) { estado.coletadoEm = AGORA; await writeFile('dados/estado.json', JSON.stringify(estado) + '\n') }
   await gravarDias();
   // dias com medição ou ERA5 que ainda não têm previsão definitiva, do mais novo para o mais velho, em blocos de até 30 dias
@@ -229,7 +240,7 @@ async function principal() {
   for (const d of [...comObs].sort((x, y) => y - x)) if (d < hoje - 3 && (await lerJson(`dados/dias/${iso(d)}.json`, { em: 0 })).em < hIni(d) + 60) falta.push(d);
   if (falta.length) console.log(`${falta.length} dias ainda sem previsão guardada`);
   for (const fila = falta.slice(0, MAX_DIAS_ATRASADOS); fila.length;) { const b = fila[0]; let a = b; while (fila.length && b - fila[0] < 30) a = fila.shift(); await previsoes(a, b); await gravarDias() }
-  await montar(lista, hoje, comObs, est, prox);
+  await montar(lista, hoje, comObs, est, prox, rod);
   if (!bons) { console.log('::error::Nenhuma consulta ao Open-Meteo funcionou. O site foi montado com o que já estava guardado.'); process.exitCode = process.env.GITHUB_ACTIONS ? 0 : 1 }
 }
 if (import.meta.main ?? process.argv[1]?.endsWith('robo.mjs')) await principal();
