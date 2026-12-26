@@ -21,7 +21,7 @@ jobs:
         with:
           node-version: 24
       - name: Coletar previsões e montar o site
-        run: node robo/roda-era.mjs
+        run: MAX_DIAS=600 node robo/robo.mjs
       - name: Guardar os dados no repositório
         run: |
           git config user.name 'robo-a735'

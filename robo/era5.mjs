@@ -31,3 +31,38 @@ export async function atualizarEra(est, agora, desde, aviso = console.log) {
   }
   return saida;
 }
+
+/* Completa os buracos da estação com o ERA5 ajustado a ela.
+   O ajuste é o desvio médio entre a A735 e o ERA5 na mesma hora do dia, nos dias que têm os dois. Pesa mais quem está
+   na mesma época do ano (desvio de 20 dias) e nos anos próximos. Vento, rajada e radiação usam razão; a chuva entra como está. */
+const FUSO = 3, COL = [[0, 0, 1], [1, 0, 1], [2, 0, 1], [3, 2, 1], [4, 1, 1], [5, 3, 1], [6, 4, 1 / 3.6, 'razao'], [8, 6, 1 / 3.6, 'razao'], [9, 7, 3.6, 'razao'], [10, 8, 1, 'cru']];
+const PISO = [-6, -6, -6, 4, -25, 900, 0, 0, 0, 0, 0], TETO = [46, 46, 46, 100, 32, 1000, 60, 360, 70, 5000, 150];
+export function completar(lista, eras, desdeDia, r1 = x => +x.toFixed(1)) {
+  const anos = Object.values(eras).filter(a => a.v[0].length); if (!anos.length || !lista.length) return null;
+  const h0 = anos[0].t0, d0 = Math.ceil((h0 - FUSO) / 24), nd = Math.floor((anos.at(-1).ate + 1 - FUSO) / 24) - d0, base = d0 * 24 + FUSO;
+  const E = COLUNAS.map(() => new Float32Array(nd * 24 + 24).fill(NaN)), S = Array.from({ length: 11 }, () => new Float32Array(nd * 24 + 24).fill(NaN));
+  for (const a of anos) a.v.forEach((v, k) => v.forEach((x, i) => { const j = a.t0 + i - base; if (x != null && j >= 0 && j < E[k].length) E[k][j] = x }));
+  for (const [h, r] of lista) { const j = h - base; if (j >= 0 && j < S[0].length) for (let c = 0; c < 11; c++) if (r[c] != null) S[c][j] = r[c] }
+  const ini = Math.max(0, Math.floor((lista[0][0] - base) / 24) + 1), vizinhos = d => { // dias de treino e pesos
+    const o = []; for (let an = -6; an <= 6; an++) { const c = Math.round(d + an * 365.25); for (let j = Math.max(ini, c - 60); j <= Math.min(nd - 1, c + 60); j++) if (j !== d) o.push([j, Math.exp(-.5 * ((j - d - an * 365.25) / 20) ** 2 - Math.abs(an) / 1.5)]) } return o };
+  // hora a hora, para comparar com as previsões
+  const horas = {}; let nh = 0;
+  for (let d = Math.max(ini, desdeDia - d0); d < nd; d++) {
+    const falta = COL.map(([c, e]) => { const hs = []; for (let i = 0; i < 24; i++) { const j = d * 24 + i, x = E[e][j]; if (S[c][j] !== S[c][j] && x === x && !(c === 9 && x <= 0)) hs.push(i) } return hs });
+    if (!falta.some(f => f.length)) continue; const viz = vizinhos(d), R = Array.from({ length: 24 }, () => Array(11).fill(null));
+    COL.forEach(([c, e, k, modo], q) => { for (const i of falta[q]) {
+      let x = E[e][d * 24 + i] * k;
+      if (modo !== 'cru') { let a = 0, b = 0, n = 0; for (const [j, w] of viz) { const s = S[c][j * 24 + i], y = E[e][j * 24 + i] * k; if (s === s && y === y) { if (modo) { a += w * s; b += w * y } else { a += w * (s - y); b += w } n++ } } if (n < 15 || !(b > 0)) continue; x = modo ? x * a / b : x + a / b }
+      R[i][c] = r1(Math.min(TETO[c], Math.max(PISO[c], x))) } });
+    R.forEach((r, i) => { if (!r.some(x => x != null)) return; const j = d * 24 + i, T = r[0] ?? (S[0][j] === S[0][j] ? S[0][j] : null);
+      if (T != null) { if (r[1] != null) r[1] = Math.max(r[1], T); if (r[2] != null) r[2] = Math.min(r[2], T); if (r[4] != null) r[4] = Math.min(r[4], T) }
+      const h = base + j; (horas[new Date(h * 36e5).getUTCFullYear()] ??= []).push([h, ...r]); nh++ });
+  }
+  // máxima, mínima e chuva de cada dia, para a climatologia (horas +1 a +24, como na estação)
+  const dia = (A, B, f) => { const o = new Float32Array(nd).fill(NaN); for (let d = 0; d < nd; d++) { let v = NaN, n = 0; for (let i = 1; i <= 24; i++) { let x = A[d * 24 + i]; if (x !== x && B) x = B[d * 24 + i]; if (x === x) { v = n ? f(v, x) : x; n++ } } if (n >= 20) o[d] = v } return o };
+  const soma = (a, b) => a + b, ex = dia(E[0], null, Math.max), en = dia(E[0], null, Math.min), ec = dia(E[8], null, soma), sx = dia(S[1], S[0], Math.max), sn = dia(S[2], S[0], Math.min), sc = dia(S[10], null, soma), dias = new Map;
+  for (let d = ini; d < nd; d++) { if (sx[d] === sx[d] && sc[d] === sc[d]) continue; const o = [null, null, null], viz = sx[d] === sx[d] ? null : vizinhos(d);
+    if (viz) [[sx, ex], [sn, en]].forEach(([s, e], k) => { let a = 0, b = 0; for (const [j, w] of viz) if (s[j] === s[j] && e[j] === e[j]) { a += w * (s[j] - e[j]); b += w } if (b > 0 && e[d] === e[d]) o[k] = e[d] + a / b });
+    if (sc[d] !== sc[d] && ec[d] === ec[d]) o[2] = ec[d]; if (o.some(x => x != null)) dias.set(d + d0, o) }
+  return { horas, dias, ate: anos.at(-1).ate, nh };
+}
