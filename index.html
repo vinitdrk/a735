@@ -134,7 +134,7 @@ input,select,textarea{min-height:44px;padding:0 10px;border:1px solid var(--lin)
     <div><h3>Persistência como régua</h3><p>É o palpite mais simples: repetir o valor medido no mesmo horário, tantos dias antes quanto a antecedência escolhida (ontem, no caso do mesmo dia). Ganho positivo quer dizer que o modelo errou menos que ela.</p></div>
     <div><h3>Ponto de grade e altitude</h3><p>O Open-Meteo entrega o ponto de grade mais próximo, com temperatura ajustada para 408 m. A estação mede num ponto só, então parte do erro é representatividade.</p></div>
     <div><h3>Máxima e mínima</h3><p>Da estação vêm os extremos reais dentro de cada hora. Dos modelos, o maior e o menor valor horário, o que tende a suavizar um pouco. Entram dias com pelo menos 20 horas medidas.</p></div>
-    <div><h3>Modelos de IA</h3><p>AIFS, AIGFS e WeatherNext 2 saem de 6 em 6 horas e são interpolados para cada hora. Isso pesa contra eles na comparação horária e menos na máxima e na mínima do dia.</p></div>
+    <div><h3>Modelos de IA</h3><p>AIFS e AIGFS saem de 6 em 6 horas e são interpolados para cada hora. Isso pesa contra eles na comparação horária e menos na máxima e na mínima do dia.</p></div>
     <div><h3>Correção de viés</h3><p>Desconta de cada modelo o erro médio dele nos 30 dias anteriores, separado por hora do dia. Só usa dias que já eram conhecidos quando a previsão foi feita, e precisa de pelo menos 7.</p></div>
     <div><h3>Buracos da estação</h3><p>Onde a A735 não mediu, entra o ERA5 corrigido pelo desvio médio entre os dois na mesma hora e época do ano. Testado em trechos medidos e escondidos de propósito, ele errou 1,1 °C na hora e na máxima do dia. A chuva entra sem ajuste, e o ERA5 acerta mal a chuva localizada.</p></div>
     <div><h3>Quem o ERA5 favorece</h3><p>Trocar a estação pelo ERA5 quase não muda o ranking de temperatura, umidade, vento e pressão, mas diferenças de 0,1 ou 0,2 °C entre dois modelos podem se inverter. Na chuva e na radiação, os modelos de IA treinados com ele ganham vantagem: no teste, o erro do AIFS na chuva caiu de 2,1 para 1,2 mm só com a troca. Desligue a opção para comparar só com medições.</p></div>
@@ -155,7 +155,7 @@ input,select,textarea{min-height:44px;padding:0 10px;border:1px solid var(--lin)
 .trilho{--h:58px;position:relative;height:var(--h)}.trilho i{position:absolute;top:0;bottom:0;width:1px;background:var(--lin)}.eixo .trilho{height:20px}.eixo .trilho span{position:absolute;transform:translateX(-50%)}
 .trilho .cor{top:calc(var(--h)/2 - 2px);bottom:auto;height:4px;width:auto;background:var(--lin)}.trilho .fx{top:calc(var(--h)/2 - 3px);bottom:auto;height:6px;width:auto;border-radius:3px;opacity:.32}
 .trilho .pt{top:calc(var(--h)/2 - 7px);bottom:auto;width:14px;height:14px;border-radius:50%;margin-left:-7px;border:2px solid var(--bg)}.trilho .nm{top:calc(var(--h)/2 - 11px);bottom:auto;height:22px;width:2px;margin-left:-1px;background:var(--ink);opacity:.55}
-#sit th,#sit td{white-space:normal;padding-inline:6px}#sit th:last-child,#sit td:last-child{padding-right:0}#sit .name{width:27%;padding-left:0}#sit{table-layout:fixed}
+.quebra{white-space:normal;min-width:84px}#sit th,#sit td{white-space:normal;padding-inline:6px}#sit th:last-child,#sit td:last-child{padding-right:0}#sit .name{width:27%;padding-left:0}#sit{table-layout:fixed}
 .pvleg{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:12px;font-size:14px;color:var(--mut)}.pvleg span{display:flex;align-items:center;gap:7px}.pvleg i{flex:none}
 #v-previsao h2+p,.pvh+p{max-width:68ch;color:var(--mut);margin:6px 0 10px}.pvh{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;justify-content:space-between}
 @media(max-width:700px){.dia{grid-template-columns:72px 36px minmax(0,1fr) 36px;gap:0 10px;padding-top:4px}.trilho{--h:42px}.eixo .trilho span.par{display:none}.dia .v{font-size:21px}.dia .v:nth-child(3){text-align:right}.dia .ch{grid-row:2;grid-column:1/-1;margin:0 0 9px}.dia .ch:empty{display:none}.dia.eixo .ch{display:none}}
@@ -166,7 +166,7 @@ input,select,textarea{min-height:44px;padding:0 10px;border:1px solid var(--lin)
   <div class="dias" id="pv-dias"></div>
   <div class="pvleg"><span><i style="width:12px;height:12px;border-radius:50%;background:var(--s1)"></i>mínima</span><span><i style="width:12px;height:12px;border-radius:50%;background:var(--s2)"></i>máxima</span><span><i style="width:26px;height:6px;border-radius:3px;background:var(--mut);opacity:.45"></i>faixa que acertou 8 de cada 10 dias</span><span><i style="width:2px;height:16px;background:var(--ink);opacity:.55"></i>normal do mês</span></div>
   <section class="bl"><div class="pvh"><h2>O que cada modelo prevê</h2><div class="seg" id="pv-var"><button type="button" data-v="max" aria-pressed="true" style="padding:0 14px">Máxima</button><button type="button" data-v="min" aria-pressed="false" style="padding:0 14px">Mínima</button></div></div>
-    <p>Em °C, já sem o viés de cada um. O peso é quanto o modelo conta na previsão de amanhã.</p><div class="scroll"><table id="pv-mod"><thead></thead><tbody></tbody></table></div></section>
+    <p id="pv-mp"></p><div class="scroll"><table id="pv-mod"><thead></thead><tbody></tbody></table></div></section>
   <section class="bl"><h2>Quanto ela costuma errar</h2><p id="pv-ep"></p><div class="scroll"><table id="pv-err"><thead></thead><tbody></tbody></table></div></section>
   <section class="bl" style="padding-bottom:20px"><h2>Como é feita</h2><p>Cada modelo perde o erro médio dele nos 30 dias anteriores e pesa conforme o que errou nos 90 anteriores: quem erra o dobro conta dezesseis vezes menos. A chuva não passa por correção e mostra só quantos modelos preveem 1 mm ou mais. É uma previsão automática: para avisos de tempo severo, consulte o INMET e a Defesa Civil.</p></section>
 </main>
@@ -183,7 +183,7 @@ input,select,textarea{min-height:44px;padding:0 10px;border:1px solid var(--lin)
   </div>
 </main>
 
-<footer><div class="w">Observação: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">INMET, estação automática A735</a>. Previsões e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Versão 1.7.</div></footer>
+<footer><div class="w">Observação: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">INMET, estação automática A735</a>. Previsões e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Versão 1.8.</div></footer>
 <div id="tip" hidden></div>
 
 <style>
@@ -219,7 +219,6 @@ const AMOSTRA={"t0":499320,"obs":[[26.6,27.2,26.1,76.0,22.1,964.2,2.3,77.0,4.4],
 const EST={lat:-21.0857,lon:-49.9204,alt:408}, FUSO=-3, LEADS=[0,1,2,3,4,5,6,7], WN3='google_weathernext3_ensemble_mean';
 const MODELOS=[
  {id:WN3,n:'WeatherNext 3',s:'Google, IA'},
- {id:'google_weathernext2_ensemble_mean',n:'WeatherNext 2',s:'Google, IA'},
  {id:'ecmwf_ifs',n:'IFS',s:'ECMWF'},{id:'ecmwf_aifs025_single',n:'AIFS',s:'ECMWF, IA'},
  {id:'gfs_seamless',n:'GFS',s:'NOAA'},{id:'ncep_aigfs025',n:'AIGFS',s:'NOAA, IA'},
  {id:'icon_seamless',n:'ICON',s:'DWD, Alemanha'},{id:'ukmo_seamless',n:'UKMO',s:'Met Office'},
@@ -264,6 +263,7 @@ let pref={v:'t',lead:0,preset:'15',sel:null,ord:'mae',corr:false};
 try{Object.assign(pref,JSON.parse(localStorage.getItem('a735.pref')||'{}'))}catch{}
 if(!VARS[pref.v])pref.v='t';
 if(pref.ver!==2)Object.assign(pref,{ver:2,lead:0,sel:null});
+if(pref.sel)pref.sel=pref.sel.map(id=>REF[id]||MODELOS.some(m=>m.id===id)?id:null); // esquece modelo que saiu do site
 if(pref.preset==='0')pref.preset='15';   /* datas escolhidas valem só para a visita */
 const salvaPref=()=>{try{localStorage.setItem('a735.pref',JSON.stringify(pref))}catch{}};
 
@@ -593,8 +593,10 @@ function desenhaPrevisao(){
  // modelos
  const am=L.find(p=>p.k===1)||L[0],ids=[...new Set(L.flatMap(p=>Object.keys(p[pvVar].m)))].sort((p,q)=>(am[pvVar].m[q]?.[1]||0)-(am[pvVar].m[p]?.[1]||0));
  for(const b of $('pv-var').children){b.setAttribute('aria-pressed',b.dataset.v===pvVar);b.onclick=()=>{pvVar=b.dataset.v;desenhaPrevisao()}}
- $('pv-mod').tHead.replaceChildren(cria('tr',{},...['Modelo','Peso',...L.map(p=>nom(p.d))].map((t,i)=>cria('th',{textContent:t,className:i?'':'name'}))));
- $('pv-mod').tBodies[0].replaceChildren(cria('tr',{},cria('td',{className:'name top',textContent:'Combinada'}),cria('td',{textContent:''}),...L.map(p=>cria('td',{className:'top',textContent:fm(p[pvVar].v,1)}))),...ids.map(id=>cria('tr',{},cria('td',{className:'name',textContent:nomeDe(id)}),cria('td',{textContent:am[pvVar].m[id]?.[1]?am[pvVar].m[id][1]+'%':'–'}),...L.map(p=>cria('td',{textContent:p[pvVar].m[id]?fm(p[pvVar].m[id][0],1):'–'})))));
+ $('pv-mod').tHead.replaceChildren(cria('tr',{},...['Modelo','Peso','Erro sem correção','Erro corrigido',...L.map(p=>nom(p.d))].map((t,i)=>cria('th',{textContent:t,className:i?i===2||i===3?'quebra':'':'name'}))));
+ const novos=ids.filter(id=>am[pvVar].m[id]?.[4]).map(nomeDe),um=novos.length===1;
+ $('pv-mp').textContent='Valores em °C, já corrigidos. O peso segue o erro que sobra depois da correção, medido nos últimos 90 dias com previsões feitas 1 dia antes: um modelo que erra sempre para o mesmo lado é fácil de corrigir.'+(novos.length?` (*) ${novos.join(' e ')} ainda não ${um?'tem':'têm'} histórico de 1 dia antes: ${um?'o erro mostrado é':'os erros mostrados são'} do mesmo dia, e o peso fica limitado ao do melhor modelo.`:'');
+ $('pv-mod').tBodies[0].replaceChildren(cria('tr',{},cria('td',{className:'name top',textContent:'Combinada'}),cria('td'),cria('td'),cria('td',{className:'top',textContent:fm(comb.erro[pvVar][1]?.m90,1)}),...L.map(p=>cria('td',{className:'top',textContent:fm(p[pvVar].v,1)}))),...ids.map(id=>cria('tr',{},cria('td',{className:'name',textContent:nomeDe(id)}),cria('td',{textContent:am[pvVar].m[id]?.[1]?am[pvVar].m[id][1]+'%':'–'}),...[2,3].map(k=>cria('td',{textContent:fm(am[pvVar].m[id]?.[k],1)+(am[pvVar].m[id]?.[4]?'*':'')})),...L.map(p=>cria('td',{textContent:p[pvVar].m[id]?fm(p[pvVar].m[id][0],1):'–'})))));
  // erros
  const e1=comb.erro.max[1];$('pv-ep').textContent=e1?`Erro médio no último ano, contra ${e1.n} dias medidos na A735. Até a véspera de ${curta(deIso(comb.desde)).split(' ')[1]}, é uma simulação que só usa o que o robô já saberia em cada data. Dali em diante, conta a previsão publicada aqui.`:'';
  const cel=(e,m)=>e?.[m]?`${fm(e[m][1],1)} (${nomeDe(e[m][0])})`:'–';

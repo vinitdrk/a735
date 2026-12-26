@@ -12,7 +12,7 @@ import { combinar } from './combina.mjs';
 
 const EST = { lat: -21.0857, lon: -49.9204, alt: 408 }, FUSO = -3;
 const WN3 = 'google_weathernext3_ensemble_mean', FUNDACAO = 2007;
-const MODELOS = [WN3, 'google_weathernext2_ensemble_mean', 'ecmwf_ifs', 'ecmwf_aifs025_single', 'gfs_seamless', 'ncep_aigfs025', 'icon_seamless',
+const MODELOS = [WN3, 'ecmwf_ifs', 'ecmwf_aifs025_single', 'gfs_seamless', 'ncep_aigfs025', 'icon_seamless',
   'ukmo_seamless', 'gem_seamless', 'meteofrance_seamless', 'jma_seamless', 'cma_grapes_global'];
 const VARS = ['temperature_2m', 'dew_point_2m', 'relative_humidity_2m', 'wind_speed_10m', 'wind_gusts_10m',
   'surface_pressure', 'precipitation', 'shortwave_radiation'];
@@ -197,7 +197,8 @@ async function montar(lista, hoje, comObs, est, prox) {
   for (const n of nomes) {
     const d = deIso(n.slice(0, 10)), D = await lerJson('dados/dias/' + n, null); if (!D) continue; if (D.em) prontos.add(d);
     const ym = n.slice(0, 7), d0 = deIso(ym + '-01');
-    for (const v in D.v) for (const m in D.v[v]) for (const l in D.v[v][m]) { const s = (((meses[v] ??= {})[ym] ??= { t0: hIni(d0), d: {} }).d[m] ??= {})[l] ??= []; D.v[v][m][l].forEach((x, i) => { if (ok(x)) { s[(d - d0) * 24 + i] = x; if (m === WN3 && v === 'temperature_2m') inicio[l] = Math.min(inicio[l] ?? 1e9, hIni(d) + i) } }) }
+    for (const v in D.v) for (const m in D.v[v]) if (MODELOS.includes(m)) for (const l in D.v[v][m]) { // modelos aposentados ficam guardados, mas fora do site
+      const s = (((meses[v] ??= {})[ym] ??= { t0: hIni(d0), d: {} }).d[m] ??= {})[l] ??= []; D.v[v][m][l].forEach((x, i) => { if (ok(x)) { s[(d - d0) * 24 + i] = x; if (m === WN3 && v === 'temperature_2m') inicio[l] = Math.min(inicio[l] ?? 1e9, hIni(d) + i) } }) }
   }
   for (const v in meses) { await mkdir(`_site/dados/m/${v}`, { recursive: true }); for (const ym in meses[v]) await writeFile(`_site/dados/m/${v}/${ym}.json`, JSON.stringify(meses[v][ym])) }
   await mkdir('_site/dados/obs', { recursive: true }); const anos = [];
