@@ -29,6 +29,7 @@ input,select,textarea{min-height:44px;padding:0 10px;border:1px solid var(--lin)
 .topo strong{font:700 20px/1.1 var(--num)}.topo nav{display:flex;gap:4px;margin-right:auto}
 .topo nav a{padding:10px 12px;text-decoration:none;color:var(--mut);font-weight:500;border-bottom:2px solid transparent}
 .topo nav a[aria-current]{color:var(--ink);border-color:var(--ink)}
+.alerta{background:var(--s2);color:#15181b}.alerta p{padding-block:12px}.alerta strong{font-weight:600}
 .ctl{border-block:1px solid var(--lin);background:var(--sup)}
 .ctl .w{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;padding-block:14px}
 .ctl label,.ctl fieldset{display:grid;gap:4px;border:0;padding:0;margin:0}.ctl span,.ctl legend{font-size:14px;color:var(--mut);padding:0}
@@ -48,6 +49,7 @@ input,select,textarea{min-height:44px;padding:0 10px;border:1px solid var(--lin)
     <button class="b p" id="abrir-importar">Importar INMET</button>
   </div>
 </header>
+<div class="alerta" id="alerta" role="alert" hidden><p class="w"><strong></strong> <span></span> <a target="_blank" rel="noopener">Ver no GitHub</a></p></div>
 
 <main id="v-validacao">
   <div class="ctl"><div class="w">
@@ -183,7 +185,7 @@ input,select,textarea{min-height:44px;padding:0 10px;border:1px solid var(--lin)
   </div>
 </main>
 
-<footer><div class="w">Observação: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">INMET, estação automática A735</a>. Previsões e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Versão 1.8.</div></footer>
+<footer><div class="w">Observação: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">INMET, estação automática A735</a>. Previsões e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Versão 1.9.</div></footer>
 <div id="tip" hidden></div>
 
 <style>
@@ -569,6 +571,15 @@ function desenhar(){
  campo();graficos();tabela()}
 async function tudo(forcar){ajustaPeriodo();if(srv)await garanteObs(per[0]-JAN-8,per[1]);desenhar();return buscar(forcar)}
 
+/* ---------- aviso de robô parado: ele roda a cada 6 horas, então 12 sem coleta é falha ---------- */
+const LIMITE_ROBO=12*36e5;
+function alertaRobo(){
+ const em=srv&&(srv.coletadoEm||srv.geradoEm),h=em?(Date.now()-em)/36e5:0,al=$('alerta');al.hidden=!em||h*36e5<LIMITE_ROBO;if(al.hidden)return;
+ const p=al.firstElementChild,ha=h<48?`${Math.floor(h)} horas`:`${Math.floor(h/24)} dias`;
+ p.children[0].textContent=`O robô não coleta previsões há ${ha}.`;
+ p.children[1].textContent=`A última coleta foi em ${new Date(em).toLocaleString('pt-BR',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'})}, então a aba Previsão pode estar desatualizada.`;
+ p.children[2].hidden=!/^[\w.-]+\/[\w.-]+$/.test(srv.repo||'');p.children[2].href=`https://github.com/${srv.repo}/actions`}
+
 /* ---------- previsão combinada ---------- */
 let pvVar='max';
 async function abrePrevisao(){
@@ -652,7 +663,8 @@ $('corr').checked=pref.corr;$('corr').onchange=e=>{pref.corr=e.target.checked;sa
 $('atualizar').onclick=()=>buscar(true).then(()=>{if(bloqueado)abreOM()});
 $('abrir-importar').onclick=()=>{$('di-m').textContent='';$('d-imp').showModal()};
 document.querySelectorAll('[data-fecha]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
-const recebe=(txts)=>{const m=[];for(const t of txts)try{const r=lerINMET(t);m.push(`${r.n>1?r.n.toLocaleString('pt-BR')+' horas importadas':'1 hora importada'}, de ${curta(diaDe(r.a))} a ${curta(diaDe(r.b))}.`+(r.falta.length?` O arquivo veio sem ${r.falta.join(', ')}.`:''))}catch(e){m.push(e.message)}
+const recebe=(txts)=>{const m=[];let bom=0;for(const t of txts)try{const r=lerINMET(t);bom=1;m.push(`${r.n>1?r.n.toLocaleString('pt-BR')+' horas importadas':'1 hora importada'}, de ${curta(diaDe(r.a))} a ${curta(diaDe(r.b))}.`+(r.falta.length?` O arquivo veio sem ${r.falta.join(', ')}.`:''))}catch(e){m.push(e.message)}
+ if(bom&&srv)m.push('Por enquanto, só este navegador tem esses dados. Para o robô usar, envie o mesmo arquivo ao GitHub pelo link acima.');
  $('di-m').textContent=m.join(' ');guardaObs();tudo()};
 const arquivos=async fs=>{if(fs.length)recebe(await Promise.all([...fs].map(decodifica)))};
 $('arq').onchange=e=>arquivos(e.target.files).then(()=>e.target.value='');
@@ -667,10 +679,10 @@ const carimbo=(c,e)=>c.dia?iso(e):`${iso(diaDe(e))} ${String(hLoc(e)).padStart(2
 $('cp-csv').onclick=e=>{const{c,E,O,L,F}=R0,temF=F.some(Boolean);copia(e.target,[['data',`medido (${c.un})`,...(temF?['fonte']:[]),...L.map(l=>l.m.n)].join(';'),...E.map((x,i)=>[carimbo(c,x),csvN(O[i]),...(temF?[ok(O[i])?F[i]?'ERA5 ajustado':'A735':'']:[]),...L.map(l=>csvN(l.P[i]))].join(';'))].join('\n'))};
 $('cp-obs').onclick=e=>copia(e.target,['Data;Hora (UTC);Temp. Ins. (C);Temp. Max. (C);Temp. Min. (C);Umi. Ins. (%);Pto Orvalho Ins. (C);Pressao Ins. (hPa);Vel. Vento (m/s);Dir. Vento;Raj. Vento (m/s);Radiacao (KJ/m2);Chuva (mm)',...[...obs].sort((a,b)=>a[0]-b[0]).map(([h,r])=>{const d=new Date(h*36e5).toISOString();return[d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4),d.slice(11,13)+'00',...r.map(csvN)].join(';')})].join('\n'));
 $('cl-ano').onchange=desenhaClima;$('cl-f').onchange=()=>{$('cl-f').dataset.u=1;abreClima()};
-const rota=()=>{const v=['#climatologia','#previsao'].includes(location.hash)?location.hash.slice(1):'validacao';for(const x of['validacao','previsao','climatologia'])$('v-'+x).hidden=x!==v;document.querySelectorAll('.topo nav a').forEach(a=>a.hash==='#'+v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));semDica();if(v==='climatologia')abreClima();else if(v==='previsao')abrePrevisao();else redesenha()};
+const rota=()=>{const v=['#climatologia','#previsao'].includes(location.hash)?location.hash.slice(1):'validacao';for(const x of['validacao','previsao','climatologia'])$('v-'+x).hidden=x!==v;document.querySelectorAll('.topo nav a').forEach(a=>a.hash==='#'+v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));semDica();alertaRobo();if(v==='climatologia')abreClima();else if(v==='previsao')abrePrevisao();else redesenha()};
 const redesenha=()=>{if(!$('v-validacao').hidden&&!$('campo').hidden)for(const k in pinta)pinta[k]();desenhaClima();desenhaPrevisao()};
 let vista=Date.now(),diaVisto=diaDe(hojeH());
-const refresca=async()=>{if(document.hidden||Date.now()-vista<6e5)return;vista=Date.now();const h=diaDe(hojeH());if(await sincroniza()||h!==diaVisto){diaVisto=h;cauda=cauda||!bloqueado;desenhaPrevisao();await tudo()}else await buscar();if(!bloqueado)fotografar();rodadaWN3()};
+const refresca=async()=>{alertaRobo();if(document.hidden||Date.now()-vista<6e5)return;vista=Date.now();const h=diaDe(hojeH());if(await sincroniza()||h!==diaVisto){diaVisto=h;cauda=cauda||!bloqueado;alertaRobo();desenhaPrevisao();await tudo()}else await buscar();if(!bloqueado)fotografar();rodadaWN3()};
 document.addEventListener('visibilitychange',refresca);setInterval(refresca,9e5);
 addEventListener('hashchange',rota);let larg=innerWidth;addEventListener('resize',()=>{if(innerWidth!==larg){larg=innerWidth;redesenha()}});
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>R0?.L.length&&desenhar());
@@ -679,7 +691,7 @@ document.fonts?.ready.then(()=>R0&&redesenha());
 
 (async()=>{
  primeira=sincroniza();ajustaPeriodo();desenhar();rota();
- if(await primeira){$('nota-wn3').textContent=$('nota-wn3').textContent.replace('o site salva a previsão dos próximos dias a cada visita, neste navegador','o robô do site salva a previsão dos próximos dias quatro vezes por dia');
+ if(await primeira){alertaRobo();$('nota-wn3').textContent=$('nota-wn3').textContent.replace('o site salva a previsão dos próximos dias a cada visita, neste navegador','o robô do site salva a previsão dos próximos dias quatro vezes por dia');
   if(/^[\w.-]+\/[\w.-]+$/.test(srv.repo)){$('envia').hidden=false;$('envia').querySelector('a').href=`https://github.com/${srv.repo}/upload/main/inmet`}}
  const g=await ler('obs');if(g)for(const[h,r]of g)juntar(h,r);
  if(!srv)for(const api of new Set(Object.values(VARS).map(v=>v.api))){const b=await ler('fc2:'+api);if(b)blocos[api]=b}

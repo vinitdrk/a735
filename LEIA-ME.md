@@ -45,6 +45,7 @@ Em alguns minutos o site abre em `https://SEU-USUARIO.github.io/a735/`.
 
 - **O passo deploy-pages falhou:** falta ligar o Pages (Settings, Pages, Source: GitHub Actions). Depois rode o robô de novo.
 - **O passo que guarda os dados falhou por permissão:** em Settings, Actions, General, Workflow permissions, escolha Read and write permissions.
+- **Apareceu a faixa laranja no site:** faz mais de 12 horas que o robô não consegue coletar previsões. Abra Actions, veja o erro da última execução e tente Run workflow.
 - **O robô parou:** o GitHub desliga tarefas agendadas de repositórios públicos após 60 dias sem atividade. Como o robô grava dados todo dia, isso não deve acontecer. Se acontecer, religue em Actions.
 
 ## O que tem aqui

@@ -185,8 +185,10 @@ async function previsaoPropria(T, lista, hoje, est, prox) { // T: meses de tempe
   if (R.prox.some(Boolean)) await writeFile('dados/emitidas.json', JSON.stringify(livro, null, 1) + '\n');
   for (const v of ['max', 'min']) for (const l in livro[v]) for (const dia in livro[v][l]) { const S = R.serie[v][l], i = deIso(dia) - d0; while (S.length <= i) S.push(null); S[i] = livro[v][l][dia] } // o que já foi publicado para hoje e adiante
   const med = a => { a = [...a].sort((x, y) => x - y); return a.length ? a.length % 2 ? a[a.length >> 1] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2 : null };
+  let futuro = { em: AGORA, hoje: iso(hoje), prox: prox.map((p, k) => { const c = Object.values(p.mm); return { dia: iso(hoje + k), max: R.prox[k]?.max || null, min: R.prox[k]?.min || null, chuva: c.length ? [c.filter(x => x >= 1).length, c.length, +med(c).toFixed(1)] : null, mm: Object.fromEntries(Object.entries(p.mm).map(([m, x]) => [m, +x.toFixed(1)])) } }) };
+  if (futuro.prox[1]?.max) await writeFile('dados/previsao.json', JSON.stringify(futuro) + '\n'); else futuro = await lerJson('dados/previsao.json', futuro); // sem coleta agora: mantém a última previsão, com a hora dela
   const primeira = Object.values(livro.max).flatMap(o => Object.keys(o)).sort()[0];
-  return { d0, serie: R.serie, erro: R.erro, desde: primeira, em: AGORA, hoje: iso(hoje), prox: prox.map((p, k) => { const c = Object.values(p.mm); return { dia: iso(hoje + k), max: R.prox[k]?.max || null, min: R.prox[k]?.min || null, chuva: c.length ? [c.filter(x => x >= 1).length, c.length, +med(c).toFixed(1)] : null, mm: Object.fromEntries(Object.entries(p.mm).map(([m, x]) => [m, +x.toFixed(1)])) } }) };
+  return { d0, serie: R.serie, erro: R.erro, desde: primeira, ...futuro };
 }
 
 /* ---------- site ---------- */
@@ -207,7 +209,7 @@ async function montar(lista, hoje, comObs, est, prox) {
   await mkdir('_site/dados/era', { recursive: true }); for (const ano in est?.horas || {}) await writeFile(`_site/dados/era/${ano}.json`, JSON.stringify(est.horas[ano]));
   let comb = false; try { await writeFile('_site/dados/combinada.json', JSON.stringify(await previsaoPropria(meses.temperature_2m || {}, lista, hoje, est, prox || []))); comb = true } catch (e) { aviso(`previsão combinada: ${e.message}`) }
   const min = deIso(INICIO_PREVISOES); let de = hoje; while (de > min && (prontos.has(de - 1) || !comObs.has(de - 1))) de--; while (de < hoje && !prontos.has(de)) de++;
-  await writeFile('_site/dados/indice.json', JSON.stringify({ a735: 2, v: AGORA, geradoEm: AGORA, de: iso(de), ate: iso(prontos.has(hoje) ? hoje : hoje - 1), anos, comb, obsDe: lista[0]?.[0], obsAte: lista.at(-1)?.[0], ...(est ? { eraAte: est.ate, anosEra: Object.keys(est.horas).map(Number) } : {}), inicio, repo: process.env.GITHUB_REPOSITORY || '' }));
+  await writeFile('_site/dados/indice.json', JSON.stringify({ a735: 2, v: AGORA, geradoEm: AGORA, coletadoEm: (await lerJson('dados/estado.json', {})).coletadoEm || null, de: iso(de), ate: iso(prontos.has(hoje) ? hoje : hoje - 1), anos, comb, obsDe: lista[0]?.[0], obsAte: lista.at(-1)?.[0], ...(est ? { eraAte: est.ate, anosEra: Object.keys(est.horas).map(Number) } : {}), inicio, repo: process.env.GITHUB_REPOSITORY || '' }));
   console.log(`site montado: previsões de ${iso(de)} a ${iso(hoje)}, ${lista.length} horas medidas${est ? `, ${est.nh} completadas pelo ERA5` : ''}`);
 }
 
@@ -215,9 +217,10 @@ async function principal() {
   await mkdir('dados/dias', { recursive: true });
   const lista = await observacoes(), agoraH = Math.floor(AGORA / 36e5), hoje = diaDe(agoraH);
   let est = null; try { est = completar(lista, await atualizarEra(EST, AGORA, FUNDACAO, aviso), deIso(INICIO_PREVISOES)) } catch (e) { aviso(`ERA5: ${e.message}`) }
-  let bons = await previsoes(hoje - 3, hoje + 1);
+  const feitos = await previsoes(hoje - 3, hoje + 1); let bons = feitos;
   try { await rodadaWN3(); bons++ } catch (e) { aviso(`WeatherNext 3: ${e.message}`) }
-  const prox = await proximos(hoje);
+  const prox = await proximos(hoje), estado = await lerJson('dados/estado.json', {}); // coleta boa: previsões recentes e próximos dias, com no máximo 2 modelos faltando
+  if (feitos >= MODELOS.length - 2 && Object.keys(prox[1].max).length >= MODELOS.length - 2) { estado.coletadoEm = AGORA; await writeFile('dados/estado.json', JSON.stringify(estado) + '\n') }
   await gravarDias();
   // dias com medição ou ERA5 que ainda não têm previsão definitiva, do mais novo para o mais velho, em blocos de até 30 dias
   const conta = new Map; for (const [h, r] of lista) if (ok(r[0])) conta.set(diaDe(h), (conta.get(diaDe(h)) || 0) + 1);
