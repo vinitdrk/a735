@@ -1,18 +1,20 @@
 // Robô do site A735. Roda no GitHub Actions, sem dependências.
-// 1. lê os CSVs da pasta inmet/ e junta em dados/obs.json
+// 1. lê os arquivos anuais do INMET e os CSVs da pasta inmet/ e junta em dados/obs/<ano>.json
 // 2. busca no Open-Meteo as previsões arquivadas e grava uma por dia em dados/dias/
 // 3. guarda a rodada atual do WeatherNext 3 como previsão de 1 a 7 dias antes
 // 4. monta a pasta _site/, que vai para o GitHub Pages
 import { readFile, writeFile, mkdir, readdir, copyFile, rm } from 'node:fs/promises';
+import { situacaoAno, csvDoAno } from './historico.mjs';
 
 const EST = { lat: -21.0857, lon: -49.9204, alt: 408 }, FUSO = -3;
-const WN3 = 'google_weathernext3_ensemble_mean';
-const MODELOS = [WN3, 'ecmwf_ifs', 'ecmwf_aifs025_single', 'gfs_seamless', 'ncep_aigfs025', 'icon_seamless',
+const WN3 = 'google_weathernext3_ensemble_mean', FUNDACAO = 2007;
+const MODELOS = [WN3, 'google_weathernext2_ensemble_mean', 'ecmwf_ifs', 'ecmwf_aifs025_single', 'gfs_seamless', 'ncep_aigfs025', 'icon_seamless',
   'ukmo_seamless', 'gem_seamless', 'meteofrance_seamless', 'jma_seamless', 'cma_grapes_global'];
 const VARS = ['temperature_2m', 'dew_point_2m', 'relative_humidity_2m', 'wind_speed_10m', 'wind_gusts_10m',
   'surface_pressure', 'precipitation', 'shortwave_radiation'];
 const LEADS = [0, 1, 2, 3, 4, 5, 6, 7];
-const MAX_DIAS_ATRASADOS = 60; // por execução; o resto fica para a próxima
+const MAX_DIAS_ATRASADOS = 300; // por execução; o resto fica para a próxima
+const INICIO_PREVISOES = '2024-01-01'; // antes disso o Open-Meteo quase não tem arquivo
 const BASE = process.env.OM_BASE || 'https://previous-runs-api.open-meteo.com';
 const AGORA = process.env.AGORA ? Date.parse(process.env.AGORA) : Date.now();
 
@@ -53,17 +55,49 @@ export function lerINMET(txt) {
   if (!saida.length) throw Error('não tem leituras reconhecíveis');
   return saida;
 }
+const LIMITES = [[-6, 46], [-6, 46], [-6, 46], [4, 100], [-25, 32], [900, 1000], [0, 60], [0, 360], [0, 70], [-20, 5000], [0, 150]];
+const limpar = r => r.map((x, i) => x != null && x >= LIMITES[i][0] && x <= LIMITES[i][1] ? x : null);
+const anoDe = h => new Date(h * 36e5).getUTCFullYear();
 async function observacoes() {
-  const obs = new Map((await lerJson('dados/obs.json', [])).map(([h, ...r]) => [h, r]));
+  const obs = new Map(), mudou = new Set, por = (h, r) => { const v = obs.get(h), n = limpar(r).map((x, i) => x ?? v?.[i] ?? null); if (!v || n.some((x, i) => x !== v[i])) { obs.set(h, n); mudou.add(anoDe(h)) } };
+  await mkdir('dados/obs', { recursive: true });
+  for (const f of (await readdir('dados/obs')).filter(n => /^\d{4}\.json$/.test(n))) for (const [h, ...r] of await lerJson('dados/obs/' + f, [])) obs.set(h, r);
+  for (const [h, ...r] of await lerJson('dados/obs.json', [])) por(h, r); await rm('dados/obs.json', { force: true });
+  // arquivos anuais: os antigos são lidos uma vez; o do ano atual e o do anterior, quando o INMET os atualiza
+  const reg = await lerJson('dados/inmet-anos.json', {}), atual = new Date(AGORA).getUTCFullYear();
+  if (!process.env.SEM_INMET) for (let ano = FUNDACAO; ano <= atual; ano++) {
+    if (reg[ano] && (ano < atual - 1 || AGORA - reg[ano].visto < 20 * 36e5)) continue;
+    try {
+      const s = await situacaoAno(ano); if (reg[ano] && reg[ano].tam === s.tam && reg[ano].data === s.data) { reg[ano].visto = AGORA; continue }
+      const { nome, texto } = await csvDoAno(ano), xs = nome ? lerINMET(texto) : []; for (const [h, r] of xs) por(h, r);
+      reg[ano] = { ...s, horas: xs.length, visto: AGORA }; console.log(`INMET ${ano}: ${xs.length} horas`);
+    } catch (e) { aviso(`INMET ${ano}: ${e.message}`) }
+  }
+  await writeFile('dados/inmet-anos.json', JSON.stringify(reg, null, 1) + '\n');
   for (const nome of (await readdir('inmet').catch(() => [])).filter(n => /\.(csv|txt)$/i.test(n)).sort()) {
     const b = await readFile('inmet/' + nome); let t;
     try { t = new TextDecoder('utf-8', { fatal: true }).decode(b) } catch { t = new TextDecoder('windows-1252').decode(b) }
-    try { const xs = lerINMET(t); for (const [h, r] of xs) { const v = obs.get(h); obs.set(h, v ? r.map((x, i) => x ?? v[i] ?? null) : r) } console.log(`inmet/${nome}: ${xs.length} horas`) }
+    try { const xs = lerINMET(t); for (const [h, r] of xs) por(h, r); console.log(`inmet/${nome}: ${xs.length} horas`) }
     catch (e) { aviso(`inmet/${nome} foi ignorado: ${e.message}`) }
   }
   const lista = [...obs].sort((a, b) => a[0] - b[0]);
-  await writeFile('dados/obs.json', '[\n' + lista.map(([h, r]) => JSON.stringify([h, ...r])).join(',\n') + '\n]\n');
+  for (const ano of mudou) await writeFile(`dados/obs/${ano}.json`, '[\n' + lista.filter(x => anoDe(x[0]) === ano).map(([h, r]) => JSON.stringify([h, ...r])).join(',\n') + '\n]\n');
   return lista;
+}
+/* climatologia da própria estação: médias por mês, normal de todos os anos e recordes */
+function climaEstacao(lista) {
+  const D = new Map, rec = Array.from({ length: 12 }, () => [null, '', null, '']);
+  for (const [h, r] of lista) {
+    const d = diaDe(h - 1), o = D.get(d) || D.set(d, { x: -99, n: 99, k: 0, c: 0, kc: 0 }).get(d), x = r[1] ?? r[0], n = r[2] ?? r[0], m = rec[new Date(d * 864e5).getUTCMonth()];
+    if (ok(x)) { o.k++; o.x = Math.max(o.x, x); if (m[0] == null || x > m[0]) { m[0] = x; m[1] = iso(d) } }
+    if (ok(n)) { o.n = Math.min(o.n, n); if (m[2] == null || n < m[2]) { m[2] = n; m[3] = iso(d) } }
+    if (ok(r[10])) { o.c += r[10]; o.kc++ }
+  }
+  const M = {}; for (const [d, o] of D) { const g = M[iso(d).slice(0, 7)] ??= { x: 0, n: 0, k: 0, c: 0, kc: 0 }; if (o.k >= 20) { g.x += o.x; g.n += o.n; g.k++ } if (o.kc >= 20) { g.c += o.c; g.kc++ } }
+  const r2 = x => +x.toFixed(2), m = {}; for (const ym in M) { const g = M[ym]; if (g.k) m[ym] = [r2(g.x / g.k), r2(g.n / g.k), g.kc >= 25 ? r2(g.c) : null, g.k] }
+  const media = a => a.length ? r2(a.reduce((s, x) => s + x, 0) / a.length) : null;
+  const n = rec.map((_, i) => { const c = Object.entries(m).filter(([k, v]) => +k.slice(5) === i + 1 && v[3] >= 25).map(x => x[1]); return [media(c.map(v => v[0])), media(c.map(v => v[1])), media(c.map(v => v[2]).filter(ok)), c.length] });
+  return { n, m, rec, de: lista.length ? iso(diaDe(lista[0][0])) : '', ate: lista.length ? iso(diaDe(lista.at(-1)[0])) : '' };
 }
 
 /* ---------- Open-Meteo ---------- */
@@ -98,6 +132,13 @@ async function previsoes(a, b) { // dias a..b, todos os modelos, variáveis e an
   if (feitos >= MODELOS.length - 2) for (let d = a; d <= b; d++) { const D = await abreDia(d); D.em = Math.floor(AGORA / 36e5); D.mudou = true }
   console.log(`previsões de ${iso(a)} a ${iso(b)}: ${feitos} de ${MODELOS.length} modelos`); return feitos;
 }
+async function gravarDias() {
+  for (const [d, D] of dias) if (D.mudou) {
+    const v = Object.entries(D.v).map(([api, ms]) => `${JSON.stringify(api)}:{\n` + Object.entries(ms).map(([m, ls]) => `${JSON.stringify(m)}:{\n` + Object.entries(ls).map(([l, s]) => `"${l}":${JSON.stringify(s)}`).join(',\n') + '}').join(',\n') + '}').join(',\n');
+    await writeFile(`dados/dias/${iso(d)}.json`, `{"em":${D.em},"v":{\n${v}\n}}\n`);
+  }
+  dias.clear();
+}
 async function rodadaWN3() { // antecedência N = última coleta feita pelo menos N×24 h antes
   const h0 = Math.ceil(AGORA / 36e5), d = diaDe(h0), vs = VARS.filter(v => v !== 'wind_gusts_10m');
   const { hourly: H } = await pedir(`hourly=${vs.join(',')}&models=${WN3}&start_date=${iso(d)}&end_date=${iso(d + 8)}`); let n = 0;
@@ -106,19 +147,21 @@ async function rodadaWN3() { // antecedência N = última coleta feita pelo meno
 }
 
 /* ---------- site ---------- */
-async function montar(lista, hoje) {
+async function montar(lista, hoje, comObs) {
   await rm('_site', { recursive: true, force: true }); await mkdir('_site/dados', { recursive: true });
   await copyFile('index.html', '_site/index.html');
-  const nomes = (await readdir('dados/dias')).filter(n => /^\d{4}-\d\d-\d\d\.json$/.test(n)).sort(), prontos = new Set, meses = {};
+  const nomes = (await readdir('dados/dias')).filter(n => /^\d{4}-\d\d-\d\d\.json$/.test(n)).sort(), prontos = new Set, meses = {}, inicio = {};
   for (const n of nomes) {
     const d = deIso(n.slice(0, 10)), D = await lerJson('dados/dias/' + n, null); if (!D) continue; if (D.em) prontos.add(d);
     const ym = n.slice(0, 7), d0 = deIso(ym + '-01');
-    for (const v in D.v) for (const m in D.v[v]) for (const l in D.v[v][m]) { const s = (((meses[v] ??= {})[ym] ??= { t0: hIni(d0), d: {} }).d[m] ??= {})[l] ??= []; D.v[v][m][l].forEach((x, i) => { if (ok(x)) s[(d - d0) * 24 + i] = x }) }
+    for (const v in D.v) for (const m in D.v[v]) for (const l in D.v[v][m]) { const s = (((meses[v] ??= {})[ym] ??= { t0: hIni(d0), d: {} }).d[m] ??= {})[l] ??= []; D.v[v][m][l].forEach((x, i) => { if (ok(x)) { s[(d - d0) * 24 + i] = x; if (m === WN3 && v === 'temperature_2m') inicio[l] = Math.min(inicio[l] ?? 1e9, hIni(d) + i) } }) }
   }
   for (const v in meses) { await mkdir(`_site/dados/m/${v}`, { recursive: true }); for (const ym in meses[v]) await writeFile(`_site/dados/m/${v}/${ym}.json`, JSON.stringify(meses[v][ym])) }
-  await writeFile('_site/dados/obs.json', JSON.stringify(lista.map(([h, r]) => [h, ...r])));
-  let de = hoje; while (prontos.has(de - 1)) de--;
-  await writeFile('_site/dados/indice.json', JSON.stringify({ a735: 1, v: AGORA, geradoEm: AGORA, de: iso(de), ate: iso(prontos.has(hoje) ? hoje : hoje - 1), repo: process.env.GITHUB_REPOSITORY || '' }));
+  await mkdir('_site/dados/obs', { recursive: true }); const anos = [];
+  for (const f of (await readdir('dados/obs')).filter(n => /^\d{4}\.json$/.test(n)).sort()) { anos.push(+f.slice(0, 4)); await writeFile('_site/dados/obs/' + f, JSON.stringify(await lerJson('dados/obs/' + f, []))) }
+  await writeFile('_site/dados/estacao.json', JSON.stringify(climaEstacao(lista)));
+  const min = deIso(INICIO_PREVISOES); let de = hoje; while (de > min && (prontos.has(de - 1) || !comObs.has(de - 1))) de--; while (de < hoje && !prontos.has(de)) de++;
+  await writeFile('_site/dados/indice.json', JSON.stringify({ a735: 2, v: AGORA, geradoEm: AGORA, de: iso(de), ate: iso(prontos.has(hoje) ? hoje : hoje - 1), anos, obsDe: lista[0]?.[0], obsAte: lista.at(-1)?.[0], inicio, repo: process.env.GITHUB_REPOSITORY || '' }));
   console.log(`site montado: previsões de ${iso(de)} a ${iso(hoje)}, ${lista.length} horas medidas`);
 }
 
@@ -127,11 +170,14 @@ async function principal() {
   const lista = await observacoes(), agoraH = Math.floor(AGORA / 36e5), hoje = diaDe(agoraH);
   let bons = await previsoes(hoje - 3, hoje + 1);
   try { await rodadaWN3(); bons++ } catch (e) { aviso(`WeatherNext 3: ${e.message}`) }
-  // dias com medição que ainda não têm previsão definitiva, do mais novo para o mais velho
-  const falta = []; if (lista.length) for (let d = hoje - 4; d >= diaDe(lista[0][0] + 23) && falta.length < MAX_DIAS_ATRASADOS; d--) if ((await abreDia(d)).em < hIni(d) + 60) falta.push(d);
-  while (falta.length) { const b = falta.shift(); let a = b; while (falta[0] === a - 1 && b - a < 29) a = falta.shift(); await previsoes(a, b) }
-  for (const [d, D] of dias) if (D.mudou) { const v = Object.entries(D.v).map(([api, ms]) => `${JSON.stringify(api)}:{\n` + Object.entries(ms).flatMap(([m, ls]) => [`${JSON.stringify(m)}:{\n` + Object.entries(ls).map(([l, s]) => `"${l}":${JSON.stringify(s)}`).join(',\n') + '}']).join(',\n') + '}').join(',\n'); await writeFile(`dados/dias/${iso(d)}.json`, `{"em":${D.em},"v":{\n${v}\n}}\n`) }
-  await montar(lista, hoje);
+  await gravarDias();
+  // dias com medição que ainda não têm previsão definitiva, do mais novo para o mais velho, em blocos de até 30 dias
+  const conta = new Map; for (const [h, r] of lista) if (ok(r[0])) conta.set(diaDe(h), (conta.get(diaDe(h)) || 0) + 1);
+  const comObs = new Set([...conta].filter(([d, k]) => k >= 12 && d >= deIso(INICIO_PREVISOES)).map(x => x[0])), falta = [];
+  for (const d of [...comObs].sort((x, y) => y - x)) if (d < hoje - 3 && (await lerJson(`dados/dias/${iso(d)}.json`, { em: 0 })).em < hIni(d) + 60) falta.push(d);
+  if (falta.length) console.log(`${falta.length} dias com medição ainda sem previsão`);
+  for (const fila = falta.slice(0, MAX_DIAS_ATRASADOS); fila.length;) { const b = fila[0]; let a = b; while (fila.length && b - fila[0] < 30) a = fila.shift(); await previsoes(a, b); await gravarDias() }
+  await montar(lista, hoje, comObs);
   if (!bons) { console.log('::error::Nenhuma consulta ao Open-Meteo funcionou. O site foi montado com o que já estava guardado.'); process.exitCode = process.env.GITHUB_ACTIONS ? 0 : 1 }
 }
 if (import.meta.main ?? process.argv[1]?.endsWith('robo.mjs')) await principal();
