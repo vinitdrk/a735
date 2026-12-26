@@ -304,7 +304,7 @@ let memoWN3={};
 function daFoto(api,lead,t0,n){return memoWN3[[api,lead,t0,n]]??=(()=>{const r=[];let tem=0;for(let i=0;i<n;i++){const t=t0+i;for(let k=fotos.length-1;k>=0;k--){const f=fotos[k],q=t-f.h;if(q<24*lead)continue;if(q>=24*lead+24)break;const x=f.v[api]?.[t-f.t0];if(ok(x)){r[i]=x;tem=1}break}}return tem?r:null})()}
 let vez=0, bloqueado=false;
 /* Hospedado no GitHub Pages, o site lê o que o robô coletou: dados/indice.json, obs.json e m/<variável>/<mês>.json */
-let srv=null, mesesSrv={};
+let srv=null, mesesSrv={}, primeira=null;
 async function sincroniza(){
  if(!location.protocol.startsWith('http'))return false;
  try{const r=await fetch('dados/indice.json',{cache:'no-cache'});if(!r.ok)return false;const j=await r.json();if(!j.a735||srv?.v===j.v)return false;
@@ -527,8 +527,9 @@ function resumeMeses(D){const g={};D.time.forEach((t,i)=>{const k=t.slice(0,7),o
  return Object.fromEntries(Object.entries(g).filter(([,o])=>o.x.length).map(([k,o])=>[k,[med(o.x),med(o.n),o.c,o.k]]))}
 let estacao=null;
 async function abreClima(){
+ await primeira;
  if(srv&&!estacao)try{estacao=await(await fetch('dados/estacao.json?v='+srv.v)).json();if(!Object.values(estacao.m).length)estacao=null}catch{}
- $('cl-f').parentNode.hidden=!estacao;if(!estacao)$('cl-f').value='era';
+ $('cl-f').parentNode.hidden=!estacao;if(!estacao)$('cl-f').value='era';else if(!$('cl-f').dataset.u)$('cl-f').value='est';
  return $('cl-f').value==='est'?mostraClima():abreEra()}
 const fonte=()=>$('cl-f').value==='est'&&estacao?estacao:clima;
 function mostraClima(){$('cl-vz').hidden=true;$('cl-corpo').hidden=false;const s=$('cl-ano'),anos=[...new Set(Object.keys(fonte().m).map(k=>k.slice(0,4)))].sort().reverse(),at=s.value;s.replaceChildren(...anos.map(a=>cria('option',{value:a,textContent:a})));s.value=anos.includes(at)?at:anos[0];desenhaClima()}
@@ -581,7 +582,7 @@ const csvN=x=>ok(x)?String(+x.toFixed(2)).replace('.',','):'';
 const carimbo=(c,e)=>c.dia?iso(e):`${iso(diaDe(e))} ${String(hLoc(e)).padStart(2,'0')}:00`;
 $('cp-csv').onclick=e=>{const{c,E,O,L}=R0;copia(e.target,[['data',`medido (${c.un})`,...L.map(l=>l.m.n)].join(';'),...E.map((x,i)=>[carimbo(c,x),csvN(O[i]),...L.map(l=>csvN(l.P[i]))].join(';'))].join('\n'))};
 $('cp-obs').onclick=e=>copia(e.target,['Data;Hora (UTC);Temp. Ins. (C);Temp. Max. (C);Temp. Min. (C);Umi. Ins. (%);Pto Orvalho Ins. (C);Pressao Ins. (hPa);Vel. Vento (m/s);Dir. Vento;Raj. Vento (m/s);Radiacao (KJ/m2);Chuva (mm)',...[...obs].sort((a,b)=>a[0]-b[0]).map(([h,r])=>{const d=new Date(h*36e5).toISOString();return[d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4),d.slice(11,13)+'00',...r.map(csvN)].join(';')})].join('\n'));
-$('cl-ano').onchange=desenhaClima;$('cl-f').onchange=abreClima;
+$('cl-ano').onchange=desenhaClima;$('cl-f').onchange=()=>{$('cl-f').dataset.u=1;abreClima()};
 const rota=()=>{const cl=location.hash==='#climatologia';$('v-validacao').hidden=cl;$('v-climatologia').hidden=!cl;document.querySelectorAll('.topo nav a').forEach(a=>(a.hash==='#climatologia')===cl?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));semDica();if(cl)abreClima();else redesenha()};
 const redesenha=()=>{if(!$('v-validacao').hidden&&!$('campo').hidden)for(const k in pinta)pinta[k]();desenhaClima()};
 let vista=Date.now(),diaVisto=diaDe(hojeH());
@@ -593,8 +594,8 @@ const obsTema=new MutationObserver(()=>R0?.L.length&&desenhar());obsTema.observe
 document.fonts?.ready.then(()=>R0&&redesenha());
 
 (async()=>{
- ajustaPeriodo();desenhar();rota();
- if(await sincroniza()){$('nota-wn3').textContent=$('nota-wn3').textContent.replace('o site salva a previsão dos próximos dias a cada visita, neste navegador','o robô do site salva a previsão dos próximos dias quatro vezes por dia');
+ primeira=sincroniza();ajustaPeriodo();desenhar();rota();
+ if(await primeira){$('nota-wn3').textContent=$('nota-wn3').textContent.replace('o site salva a previsão dos próximos dias a cada visita, neste navegador','o robô do site salva a previsão dos próximos dias quatro vezes por dia');
   if(/^[\w.-]+\/[\w.-]+$/.test(srv.repo)){$('envia').hidden=false;$('envia').querySelector('a').href=`https://github.com/${srv.repo}/upload/main/inmet`}}
  const g=await ler('obs');if(g)for(const[h,r]of g)juntar(h,r);
  if(!srv)for(const api of new Set(Object.values(VARS).map(v=>v.api))){const b=await ler('fc2:'+api);if(b)blocos[api]=b}
