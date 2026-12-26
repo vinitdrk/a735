@@ -185,7 +185,7 @@ input,select,textarea{min-height:44px;padding:0 10px;border:1px solid var(--lin)
   </div>
 </main>
 
-<footer><div class="w">Observação: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">INMET, estação automática A735</a>. Previsões e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Versão 1.10.</div></footer>
+<footer><div class="w">Observação: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">INMET, estação automática A735</a>. Previsões e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Versão 1.11.</div></footer>
 <div id="tip" hidden></div>
 
 <style>
@@ -359,6 +359,11 @@ async function mesclaSrv(bl,api,so){
 const JAN=40;   /* dias antes do período, para aprender o viés */
 const minPrev=deIso('2024-01-01'), inicioBusca=()=>{const a=per[0]-(corrige_()?JAN:0),m=srv&&per[0]>=srv.de?srv.de:minPrev;return Math.max(a,Math.min(m,per[0]))}, corrige_=()=>pref.corr&&!VARS[pref.v].chuva;
 const vencido=bl=>!bl.srv&&Date.now()-bl.quando>108e5&&bl.b>=diaDe(bl.quando/36e5)-1, srvVelho=()=>Date.now()-srv.geradoEm>324e5&&!srv.usar;
+/* o servidor de conjuntos recebe o WeatherNext 3 cerca de um dia antes do servidor de previsões antigas */
+async function wn3Novo(api,b,bl){
+ if(api==='wind_gusts_10m')return;const h=hojeH();
+ try{const r=await fetch(`https://ensemble-api.open-meteo.com/v1/ensemble?latitude=${EST.lat}&longitude=${EST.lon}&elevation=${EST.alt}&timezone=America%2FSao_Paulo&timeformat=unixtime&hourly=${api}&models=${WN3}&start_date=${iso(diaDe(h))}&end_date=${iso(b+1)}`),H=(await r.json()).hourly;
+  const v=((bl.d[WN3]??={})[0]??=[]);H.time.forEach((t,i)=>{const k=t/3600;if(k>=h&&ok(H[api][i]))v[k-bl.t0]=H[api][i]})}catch{}}
 async function buscar(forcar){
  const c=VARS[pref.v],a=inicioBusca(),b=per[1],bl=blocos[c.api];
  if(!forcar&&bl&&bl.vivo&&bl.a<=a&&bl.b>=b&&!vencido(bl)&&!(bl.srv&&srvVelho()))return;
@@ -374,6 +379,7 @@ async function buscar(forcar){
   if(eu===vez){$('prog').value=feitos;mostraEstado(`Buscando previsões: ${feitos} de ${MODELOS.length} modelos`)}}};
  await Promise.all([operario(),operario(),operario()]);
  if(srv&&feitos)await mesclaSrv(novo,c.api,WN3);
+ if(feitos&&b>=diaDe(hojeH())&&eu===vez)await wn3Novo(c.api,b,novo);
  if(eu!==vez)return;
  $('prog').hidden=true;$('atualizar').disabled=false;bloqueado=!feitos&&semRede>0;
  if(bloqueado&&srv&&!srv.usar&&!forcar){srv.usar=1;return buscar()}
@@ -425,7 +431,7 @@ function avaliar(vk,lead){
  const L=S.map(s=>{const cheio=ch.includes(s),ii=cheio?idx:E.map((_,i)=>i).filter(i=>ok(O[i])&&ok(s.P[i]));return{...s,parcial:!cheio,q:medidas(s.P,O,R,ii,c),q0:s.P0&&medidas(s.P0,O,R,ii,c)}}).filter(s=>s.q);
  if(ch.length>2){const P=E.map((_,i)=>ch.every(s=>ok(s.P[i]))?med(ch.map(s=>s.P[i])):null),q=medidas(P,O,R,idx,c);if(q)L.push({m:REF.media,P,q})}
  const ip=idx.filter(i=>ok(R[i])),qp=medidas(R,O,R,ip,c);if(qp&&ip.length>=(c.dia?3:24)){qp.ganho=NaN;L.push({m:REF.pers,P:R,q:qp})}
- if(comb&&(vk==='tmax'||vk==='tmin')){const s=comb.serie[vk.slice(1)]?.[lead]||[],P=E.map(d=>s[d-comb.d0]??null),ii=idx.filter(i=>ok(P[i])),q=medidas(P,O,R,ii,c);if(q)L.push({m:REF.comb,P,q,parcial:ii.length<.8*idx.length})}
+ if(comb&&(vk==='tmax'||vk==='tmin')){const s=comb.serie[vk.slice(1)]?.[lead]||[],fut=lead?[]:comb.prox.filter(p=>p[vk.slice(1)]).map(p=>[deIso(p.dia),p[vk.slice(1)].v]),P=E.map(d=>s[d-comb.d0]??fut.find(f=>f[0]===d)?.[1]??null),ii=idx.filter(i=>ok(P[i])),q=medidas(P,O,R,ii,c);if(q)L.push({m:REF.comb,P,q,parcial:ii.length<.8*idx.length})}
  L.sort((x,y)=>(x.parcial||0)-(y.parcial||0)||x.q.mae-y.q.mae);
  return{c,E,O,R,L,n:idx.length,idx,temObs:true}}
 
@@ -549,6 +555,8 @@ function desenhar(){
  R0=avaliar(pref.v,pref.lead);const{L,O}=R0,F=R0.F=R0.E.map((e,i)=>ok(O[i])&&deEra(e,c));$('cx-era').hidden=!temEra();
  if($('prog').hidden)estado();
  $('resumo').textContent=$('ressalva').textContent='';
+ if(!O.some(ok)&&per[0]>=diaDe(hojeH())){$('titulo').textContent='Esses dias ainda não foram medidos';
+  return vazio('Aqui só entram dias que já têm medição','Esta página compara o que foi previsto com o que a estação mediu.'+(comb?' A máxima e a mínima dos próximos 7 dias estão na aba Previsão. Para ver as curvas dos modelos adiante, escolha uma data inicial anterior a hoje.':''),[...(comb?[['Abrir a Previsão',()=>{location.hash='#previsao'},'p']]:[]),['Voltar aos últimos 15 dias',()=>{pref.preset='15';salvaPref();tudo()}]])}
  if(!O.some(ok)){$('titulo').textContent=`Sem medição para ${c.a}`;
   return vazio('A estação não registrou essa variável','A coluna está vazia nas leituras guardadas para o período.'+(c.c>8?' Na tabela do INMET, a A735 aparece sem chuva e sem radiação em toda a semana de 18 a 25 de dezembro de 2026.':'')+' Escolha outro período ou importe um CSV que tenha o dado.',[...(temEra()&&!usaEra()?[['Completar com ERA5',()=>{pref.era=true;$('era').checked=true;salvaPref();tudo()},'p']]:[]),['Importar dados do INMET',()=>$('d-imp').showModal(),temEra()&&!usaEra()?'':'p']])}
  if(!L.length){$('titulo').textContent=`Previsões para ${c.a}`;
