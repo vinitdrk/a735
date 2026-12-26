@@ -43,8 +43,8 @@ export function completar(lista, eras, desdeDia, r1 = x => +x.toFixed(1)) {
   const E = COLUNAS.map(() => new Float32Array(nd * 24 + 24).fill(NaN)), S = Array.from({ length: 11 }, () => new Float32Array(nd * 24 + 24).fill(NaN));
   for (const a of anos) a.v.forEach((v, k) => v.forEach((x, i) => { const j = a.t0 + i - base; if (x != null && j >= 0 && j < E[k].length) E[k][j] = x }));
   for (const [h, r] of lista) { const j = h - base; if (j >= 0 && j < S[0].length) for (let c = 0; c < 11; c++) if (r[c] != null) S[c][j] = r[c] }
-  const ini = Math.max(0, Math.floor((lista[0][0] - base) / 24) + 1), vizinhos = d => { // dias de treino e pesos
-    const o = []; for (let an = -6; an <= 6; an++) { const c = Math.round(d + an * 365.25); for (let j = Math.max(ini, c - 60); j <= Math.min(nd - 1, c + 60); j++) if (j !== d) o.push([j, Math.exp(-.5 * ((j - d - an * 365.25) / 20) ** 2 - Math.abs(an) / 1.5)]) } return o };
+  const ini = Math.max(0, Math.floor((lista[0][0] - base) / 24) + 1), vizinhos = (d, fora = 0) => { // dias de treino e pesos
+    const o = []; for (let an = -6; an <= 6; an++) { const c = Math.round(d + an * 365.25); for (let j = Math.max(ini, c - 60); j <= Math.min(nd - 1, c + 60); j++) if (Math.abs(j - d) > fora) o.push([j, Math.exp(-.5 * ((j - d - an * 365.25) / 20) ** 2 - Math.abs(an) / 1.5)]) } return o };
   // hora a hora, para comparar com as previsões
   const horas = {}; let nh = 0;
   for (let d = Math.max(ini, desdeDia - d0); d < nd; d++) {
@@ -64,5 +64,8 @@ export function completar(lista, eras, desdeDia, r1 = x => +x.toFixed(1)) {
   for (let d = ini; d < nd; d++) { if (sx[d] === sx[d] && sc[d] === sc[d]) continue; const o = [null, null, null], viz = sx[d] === sx[d] ? null : vizinhos(d);
     if (viz) [[sx, ex], [sn, en]].forEach(([s, e], k) => { let a = 0, b = 0; for (const [j, w] of viz) if (s[j] === s[j] && e[j] === e[j]) { a += w * (s[j] - e[j]); b += w } if (b > 0 && e[d] === e[d]) o[k] = e[d] + a / b });
     if (sc[d] !== sc[d] && ec[d] === ec[d]) o[2] = ec[d]; if (o.some(x => x != null)) dias.set(d + d0, o) }
-  return { horas, dias, ate: anos.at(-1).ate, nh };
+  // régua diária da previsão combinada: ERA5 ajustado sem olhar os 8 dias vizinhos, como se a estação não tivesse medido
+  const p0 = Math.max(ini, desdeDia - d0), n = nd - p0, era = { max: Array(n).fill(NaN), min: Array(n).fill(NaN) };
+  for (let d = p0; d < nd; d++) { const viz = vizinhos(d, 8); [[sx, ex, era.max], [sn, en, era.min]].forEach(([s, e, o]) => { let a = 0, b = 0; for (const [j, w] of viz) if (s[j] === s[j] && e[j] === e[j]) { a += w * (s[j] - e[j]); b += w } if (b > 0 && e[d] === e[d]) o[d - p0] = e[d] + a / b }) }
+  return { horas, dias, ate: anos.at(-1).ate, nh, diario: { d0: p0 + d0, era } };
 }

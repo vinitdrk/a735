@@ -37,6 +37,7 @@ Em alguns minutos o site abre em `https://SEU-USUARIO.github.io/a735/`.
 - **Mês atual:** o arquivo anual ainda não tem esses dias. Para vê-los antes, baixe o CSV na [tabela da A735](https://tempo.inmet.gov.br/TabelaEstacoes/A735) e envie para a pasta `inmet` (Add file, Upload files). O nome do arquivo não importa e os dias podem repetir.
 - **Buracos da estação:** o robô baixa o ERA5 todo dia, ajusta à A735 e completa as horas sem medição, com uns 6 dias de atraso. Quando o INMET publica a medição, ela toma o lugar do ERA5. No site, a chave Completar com ERA5 desliga isso.
 - **Previsões:** nada a fazer. Para forçar uma atualização, abra Actions, Atualizar site, Run workflow.
+- **Previsão combinada:** a cada execução, o robô junta os modelos numa previsão de máxima e mínima para 7 dias e anota em `dados/emitidas.json` o que publicou, para o site medir o acerto real dela.
 - **Dias antigos:** para cada dia desde janeiro de 2024, o robô busca as previsões da época, até 300 dias por execução. O Open-Meteo não guarda previsões mais antigas que isso.
 - **WeatherNext 3:** o Open-Meteo guarda só a rodada mais recente. O robô salva as próximas, então a antecedência de 1 dia começa a ter dados no dia seguinte à primeira execução, e a de 7 dias, uma semana depois.
 
@@ -52,5 +53,6 @@ Em alguns minutos o site abre em `https://SEU-USUARIO.github.io/a735/`.
 - `robo/robo.mjs`: coleta e montagem.
 - `robo/historico.mjs`: leitura dos arquivos anuais do INMET.
 - `robo/era5.mjs`: coleta do ERA5 e preenchimento dos buracos.
+- `robo/combina.mjs`: previsão combinada.
 - `inmet/`: seus CSVs.
 - `dados/`: criada pelo robô, com um arquivo de medições por ano (`obs`), um do ERA5 original por ano (`era5`) e um de previsões por dia (`dias`).

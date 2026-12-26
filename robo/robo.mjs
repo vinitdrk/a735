@@ -3,10 +3,12 @@
 // 2. busca no Open-Meteo as previsões arquivadas e grava uma por dia em dados/dias/
 // 3. guarda a rodada atual do WeatherNext 3 como previsão de 1 a 7 dias antes
 // 4. completa os buracos da estação com o ERA5 ajustado a ela (dados/era5/ guarda o ERA5 como veio)
-// 5. monta a pasta _site/, que vai para o GitHub Pages
+// 5. combina os modelos numa previsão própria de máxima e mínima e anota em dados/emitidas.json o que publicou
+// 6. monta a pasta _site/, que vai para o GitHub Pages
 import { readFile, writeFile, mkdir, readdir, copyFile, rm } from 'node:fs/promises';
 import { situacaoAno, csvDoAno } from './historico.mjs';
 import { atualizarEra, completar } from './era5.mjs';
+import { combinar } from './combina.mjs';
 
 const EST = { lat: -21.0857, lon: -49.9204, alt: 408 }, FUSO = -3;
 const WN3 = 'google_weathernext3_ensemble_mean', FUNDACAO = 2007;
@@ -154,8 +156,41 @@ async function rodadaWN3() { // antecedência N = última coleta feita pelo meno
   console.log(`WeatherNext 3: ${n} valores guardados para os próximos dias`);
 }
 
+/* ---------- previsão combinada ---------- */
+async function proximos(hoje) { // rodada mais recente de cada modelo para hoje e os próximos 7 dias
+  const P = Array.from({ length: 8 }, () => ({ max: {}, min: {}, mm: {} }));
+  for (const m of MODELOS) try {
+    const { hourly: H } = await pedir(`hourly=temperature_2m,precipitation&models=${m}&start_date=${iso(hoje)}&end_date=${iso(hoje + 8)}`), t0 = H.time[0] / 3600;
+    for (let k = 0; k < 8; k++) {
+      const i = hIni(hoje + k) - t0, T = H.temperature_2m?.slice(i, i + 24).filter(ok) || [], C = H.precipitation?.slice(i + 1, i + 25).filter(ok) || [];
+      if (T.length >= 22) { P[k].max[m] = Math.max(...T); P[k].min[m] = Math.min(...T) } if (C.length >= 22) P[k].mm[m] = C.reduce((s, x) => s + x, 0);
+    }
+  } catch (e) { aviso(`próximos dias, ${m}: ${e.message}`) }
+  return P;
+}
+async function previsaoPropria(T, lista, hoje, est, prox) { // T: meses de temperature_2m já lidos
+  const d0 = deIso(INICIO_PREVISOES), nd = hoje - d0, F = { max: [], min: [] };
+  for (const l of LEADS) { F.max[l] = {}; F.min[l] = {} }
+  for (const ym in T) for (const m in T[ym].d) for (const l in T[ym].d[m]) { const s = T[ym].d[m][l], ini = deIso(ym + '-01') - d0;
+    for (let i = 0; i * 24 < s.length; i++) { const d = ini + i; if (d < 0 || d >= nd) continue; const xs = s.slice(i * 24, i * 24 + 24).filter(ok); if (xs.length < 22) continue;
+      for (const [v, f] of [['max', Math.max], ['min', Math.min]]) (F[v][l][m] ??= new Float32Array(nd).fill(NaN))[d] = f(...xs) } }
+  const E = { max: new Float32Array(nd).fill(NaN), min: new Float32Array(nd).fill(NaN) }, n = new Map;
+  for (const [h, r] of lista) { const d = diaDe(h - 1) - d0; if (d < 0 || d >= nd) continue; const x = r[1] ?? r[0], y = r[2] ?? r[0]; if (!ok(x) || !ok(y)) continue; const o = n.get(d) || n.set(d, [0, -99, 99]).get(d); o[0]++; o[1] = Math.max(o[1], x); o[2] = Math.min(o[2], y) }
+  for (const [d, [k, x, y]] of n) if (k >= 20) { E.max[d] = x; E.min[d] = y }
+  const era = est && { max: [], min: [] }; if (est) for (const v of ['max', 'min']) est.diario.era[v].forEach((x, i) => { const d = i + est.diario.d0 - d0; if (d >= 0) era[v][d] = x });
+  const livro = await lerJson('dados/emitidas.json', { max: {}, min: {} }), emitidas = { max: {}, min: {} };
+  for (const v of ['max', 'min']) for (const l in livro[v]) for (const dia in livro[v][l]) { const d = deIso(dia) - d0; if (d < nd) (emitidas[v][l] ??= {})[d] = livro[v][l][dia] }
+  const R = combinar({ d0, nd, F, est: E, era, hoje: nd, prox, emitidas }), hora = ((Math.floor(AGORA / 36e5) + FUSO) % 24 + 24) % 24;
+  R.prox.forEach((p, k) => { for (const [v, limite] of [['max', 15], ['min', 6]]) if (p?.[v]) { const L = livro[v][k] ??= {}, dia = iso(hoje + k); if (hora < limite || L[dia] == null) L[dia] = p[v].v } });
+  if (R.prox.some(Boolean)) await writeFile('dados/emitidas.json', JSON.stringify(livro, null, 1) + '\n');
+  for (const v of ['max', 'min']) for (const l in livro[v]) for (const dia in livro[v][l]) { const S = R.serie[v][l], i = deIso(dia) - d0; while (S.length <= i) S.push(null); S[i] = livro[v][l][dia] } // o que já foi publicado para hoje e adiante
+  const med = a => { a = [...a].sort((x, y) => x - y); return a.length ? a.length % 2 ? a[a.length >> 1] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2 : null };
+  const primeira = Object.values(livro.max).flatMap(o => Object.keys(o)).sort()[0];
+  return { d0, serie: R.serie, erro: R.erro, desde: primeira, em: AGORA, hoje: iso(hoje), prox: prox.map((p, k) => { const c = Object.values(p.mm); return { dia: iso(hoje + k), max: R.prox[k]?.max || null, min: R.prox[k]?.min || null, chuva: c.length ? [c.filter(x => x >= 1).length, c.length, +med(c).toFixed(1)] : null, mm: Object.fromEntries(Object.entries(p.mm).map(([m, x]) => [m, +x.toFixed(1)])) } }) };
+}
+
 /* ---------- site ---------- */
-async function montar(lista, hoje, comObs, est) {
+async function montar(lista, hoje, comObs, est, prox) {
   await rm('_site', { recursive: true, force: true }); await mkdir('_site/dados', { recursive: true });
   await copyFile('index.html', '_site/index.html');
   const nomes = (await readdir('dados/dias')).filter(n => /^\d{4}-\d\d-\d\d\.json$/.test(n)).sort(), prontos = new Set, meses = {}, inicio = {};
@@ -169,8 +204,9 @@ async function montar(lista, hoje, comObs, est) {
   for (const f of (await readdir('dados/obs')).filter(n => /^\d{4}\.json$/.test(n)).sort()) { anos.push(+f.slice(0, 4)); await writeFile('_site/dados/obs/' + f, JSON.stringify(await lerJson('dados/obs/' + f, []))) }
   await writeFile('_site/dados/estacao.json', JSON.stringify(climaEstacao(lista, est?.dias)));
   await mkdir('_site/dados/era', { recursive: true }); for (const ano in est?.horas || {}) await writeFile(`_site/dados/era/${ano}.json`, JSON.stringify(est.horas[ano]));
+  let comb = false; try { await writeFile('_site/dados/combinada.json', JSON.stringify(await previsaoPropria(meses.temperature_2m || {}, lista, hoje, est, prox || []))); comb = true } catch (e) { aviso(`previsão combinada: ${e.message}`) }
   const min = deIso(INICIO_PREVISOES); let de = hoje; while (de > min && (prontos.has(de - 1) || !comObs.has(de - 1))) de--; while (de < hoje && !prontos.has(de)) de++;
-  await writeFile('_site/dados/indice.json', JSON.stringify({ a735: 2, v: AGORA, geradoEm: AGORA, de: iso(de), ate: iso(prontos.has(hoje) ? hoje : hoje - 1), anos, obsDe: lista[0]?.[0], obsAte: lista.at(-1)?.[0], ...(est ? { eraAte: est.ate, anosEra: Object.keys(est.horas).map(Number) } : {}), inicio, repo: process.env.GITHUB_REPOSITORY || '' }));
+  await writeFile('_site/dados/indice.json', JSON.stringify({ a735: 2, v: AGORA, geradoEm: AGORA, de: iso(de), ate: iso(prontos.has(hoje) ? hoje : hoje - 1), anos, comb, obsDe: lista[0]?.[0], obsAte: lista.at(-1)?.[0], ...(est ? { eraAte: est.ate, anosEra: Object.keys(est.horas).map(Number) } : {}), inicio, repo: process.env.GITHUB_REPOSITORY || '' }));
   console.log(`site montado: previsões de ${iso(de)} a ${iso(hoje)}, ${lista.length} horas medidas${est ? `, ${est.nh} completadas pelo ERA5` : ''}`);
 }
 
@@ -180,6 +216,7 @@ async function principal() {
   let est = null; try { est = completar(lista, await atualizarEra(EST, AGORA, FUNDACAO, aviso), deIso(INICIO_PREVISOES)) } catch (e) { aviso(`ERA5: ${e.message}`) }
   let bons = await previsoes(hoje - 3, hoje + 1);
   try { await rodadaWN3(); bons++ } catch (e) { aviso(`WeatherNext 3: ${e.message}`) }
+  const prox = await proximos(hoje);
   await gravarDias();
   // dias com medição ou ERA5 que ainda não têm previsão definitiva, do mais novo para o mais velho, em blocos de até 30 dias
   const conta = new Map; for (const [h, r] of lista) if (ok(r[0])) conta.set(diaDe(h), (conta.get(diaDe(h)) || 0) + 1);
@@ -188,7 +225,7 @@ async function principal() {
   for (const d of [...comObs].sort((x, y) => y - x)) if (d < hoje - 3 && (await lerJson(`dados/dias/${iso(d)}.json`, { em: 0 })).em < hIni(d) + 60) falta.push(d);
   if (falta.length) console.log(`${falta.length} dias ainda sem previsão guardada`);
   for (const fila = falta.slice(0, MAX_DIAS_ATRASADOS); fila.length;) { const b = fila[0]; let a = b; while (fila.length && b - fila[0] < 30) a = fila.shift(); await previsoes(a, b); await gravarDias() }
-  await montar(lista, hoje, comObs, est);
+  await montar(lista, hoje, comObs, est, prox);
   if (!bons) { console.log('::error::Nenhuma consulta ao Open-Meteo funcionou. O site foi montado com o que já estava guardado.'); process.exitCode = process.env.GITHUB_ACTIONS ? 0 : 1 }
 }
 if (import.meta.main ?? process.argv[1]?.endsWith('robo.mjs')) await principal();
