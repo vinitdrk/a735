@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Validação A735</title>
+<meta name="claude:search" content="Painel de verificação de modelos meteorológicos na estação automática A735 do INMET, em José Bonífácio, SP. Compara previsões arquivadas do Open-Meteo com a observação, ordena os modelos por erro médio e mostra um mapa de erro hora a hora, séries, erro por antecedência, viés por hora do dia e climatologia ERA5. Importa o CSV do INMET.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111315);--ink:light-dark(#15181b,#eceeef);--mut:light-dark(#59626a,#9ea6ac);--lin:light-dark(#dfe3e5,#2c3135);--sup:light-dark(#f2f4f4,#191c1f);--s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888);--num:'Barlow Semi Condensed','Arial Narrow',system-ui,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:var(--num);line-height:1.08;margin:0;text-wrap:balance}h2{font-size:28px;font-weight:600}p{margin:0}
+a{color:inherit;text-underline-offset:3px}[hidden]{display:none!important}
+.w{max-width:1240px;margin:0 auto;padding:0 20px}.mut{color:var(--mut)}.scroll{overflow-x:auto}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
+.b{min-height:44px;padding:0 16px;border:1px solid var(--lin);background:var(--bg);border-radius:8px;font-weight:500}.b:hover{border-color:var(--ink)}
+.b.p{background:var(--ink);color:var(--bg);border-color:var(--ink)}.b:disabled{opacity:.5;cursor:default}
+input,select,textarea{min-height:44px;padding:0 10px;border:1px solid var(--lin);background:var(--bg);border-radius:8px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.topo{display:flex;flex-wrap:wrap;align-items:center;gap:4px 28px;padding-block:12px}
+.topo strong{font:700 20px/1.1 var(--num)}.topo nav{display:flex;gap:4px;margin-right:auto}
+.topo nav a{padding:10px 12px;text-decoration:none;color:var(--mut);font-weight:500;border-bottom:2px solid transparent}
+.topo nav a[aria-current]{color:var(--ink);border-color:var(--ink)}
+.ctl{border-block:1px solid var(--lin);background:var(--sup)}
+.ctl .w{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;padding-block:14px}
+.ctl label,.ctl fieldset{display:grid;gap:4px;border:0;padding:0;margin:0}.ctl span,.ctl legend{font-size:14px;color:var(--mut);padding:0}
+.ctl legend{margin-bottom:4px}
+.seg{display:flex;border:1px solid var(--lin);border-radius:8px;overflow:hidden;background:var(--bg)}
+.seg button{min-width:42px;min-height:42px;padding:0 6px;border:0;border-left:1px solid var(--lin);background:none;font:500 16px var(--num)}
+.seg button:first-child{border-left:0}.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg button:disabled{color:var(--mut);opacity:.45;cursor:default}
+.datas{display:flex;gap:6px;align-items:center}.datas input{width:142px}
+@media(max-width:600px){.topo{gap:4px 12px}.topo strong{font-size:18px}.topo .b{padding:0 12px}.topo nav{order:3;width:100%}.topo strong{margin-right:auto}.ctl label,.ctl fieldset{width:100%}.seg button{flex:1}.datas input{flex:1;width:auto}}
+</style>
+<header>
+  <div class="w topo">
+    <strong>A735 José Bonifácio</strong>
+    <nav aria-label="Seções"><a href="#validacao">Validação</a><a href="#climatologia">Climatologia</a></nav>
+    <button class="b p" id="abrir-importar">Importar INMET</button>
+  </div>
+</header>
+
+<main id="v-validacao">
+  <div class="ctl"><div class="w">
+    <label><span>Variável</span><select id="variavel"></select></label>
+    <fieldset><legend>Previsão feita quantos dias antes</legend><div class="seg" id="leads"></div></fieldset>
+    <label><span>Período</span><select id="preset"><option value="7">Últimos 7 dias</option><option value="15">Últimos 15 dias</option><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="0">Datas escolhidas</option></select></label>
+    <fieldset id="cx-datas"><legend>De / até</legend><div class="datas"><input type="date" id="de" aria-label="Data inicial"><input type="date" id="ate" aria-label="Data final"></div></fieldset>
+  </div></div>
+
+  <style>
+  #parado{margin-top:20px;padding-block:12px;max-width:1200px;border:1px solid var(--s2);border-radius:8px}
+  @media(max-width:1240px){#parado{margin-inline:20px}}
+  .achado{padding-block:34px 22px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px 40px;align-items:end}
+  .achado h1{font-size:clamp(32px,4.6vw,52px);font-weight:700;max-width:19ch}
+  .achado p{max-width:62ch;margin-top:12px}.achado .mut{font-size:15px;margin-top:6px}
+  .estado{font-size:14px;color:var(--mut);text-align:right;display:grid;gap:8px;justify-items:end}
+  .estado progress{width:180px;height:6px;accent-color:var(--s1)}
+  .campo{background:var(--sup);border-block:1px solid var(--lin);padding-block:16px 18px}
+  .lin{display:grid;grid-template-columns:186px 58px minmax(0,1fr);align-items:center;gap:0 12px;width:100%;border:0;background:none;padding:2px 0;text-align:left;min-height:38px}
+  .lin canvas{display:block;width:100%;height:34px;border-radius:3px}
+  .lin.obs canvas{height:76px}
+  .lin b{font:600 17px/1.1 var(--num);display:flex;align-items:center;gap:8px}
+  .lin b i{flex:none;width:11px;height:11px;border-radius:50%;border:1.5px solid var(--mut)}
+  .lin small{display:block;font-size:13px;color:var(--mut);padding-left:19px;line-height:1.2}
+  .lin.obs small{padding-left:0}
+  .lin em{font:600 22px/1 var(--num);font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
+  button.lin:hover{background:light-dark(#e7eaeb,#22262a)}
+  .lin.ref b,.lin.ref em{color:var(--mut);font-weight:500}
+  .leg{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:center;margin-top:12px;font-size:14px;color:var(--mut)}
+  .rampa{display:flex;align-items:center;gap:10px}.rampa div{width:min(260px,40vw);height:12px;border-radius:3px}
+  .vazio{padding:44px 0;max-width:62ch}.vazio h2{margin-bottom:10px}.vazio div{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+  @media(max-width:760px){.achado{grid-template-columns:minmax(0,1fr)}.estado{text-align:left;justify-items:start}
+   .lin{grid-template-columns:minmax(0,1fr) auto;padding:6px 0}.lin>canvas{grid-column:1/-1;margin-top:4px}.lin small{display:none}.lin em{font-size:19px}.lin.obs em{display:none}.lin.obs small{display:block}}
+  </style>
+  <p class="w" id="parado" role="status" hidden><strong>Aqui as previsões não se renovam.</strong> <span></span></p>
+  <section class="w achado">
+    <div><h1 id="titulo">Previsão contra observação na A735</h1><p id="resumo"></p><p class="mut" id="ressalva"></p></div>
+    <div class="estado"><span id="estado" role="status"></span><progress id="prog" hidden></progress><button class="b" id="atualizar">Atualizar previsões</button></div>
+  </section>
+
+  <section class="campo" id="campo" aria-label="Erro de cada modelo ao longo do período"><div class="w">
+    <div id="linhas"></div>
+    <div class="leg"><span class="rampa"><span id="leg-a"></span><div id="rampa"></div><span id="leg-b"></span></span><span class="rampa" id="leg-c" hidden><i style="width:22px;height:12px;border-radius:3px;background:light-dark(#d6dadd,#343a3f)"></i>previsto, ainda sem medição</span><span>O número é o erro médio absoluto. Toque em até três modelos para ver nas curvas abaixo.</span></div>
+  </div></section>
+  <section class="w vazio" id="vazio" hidden><h2 id="vz-t"></h2><p id="vz-p"></p><div id="vz-b"></div></section>
+
+  <style>
+  .bl{padding-block:44px 0}.bl header{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:baseline;margin-bottom:14px}.bl header h2{margin-right:auto}
+  .chv{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:15px}.chv span{display:flex;align-items:center;gap:7px}
+  .chv i{width:20px;height:0;border-top:3px solid}.chv i.t{border-top-style:dashed;border-top-width:2px}
+  svg{display:block;width:100%;overflow:visible}svg text{font:14px var(--num);fill:var(--mut)}
+  .duas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 48px}.duas p{font-size:15px;color:var(--mut);margin:6px 0 14px;max-width:56ch}
+  #tip{position:fixed;z-index:9;pointer-events:none;background:var(--ink);color:var(--bg);padding:8px 11px;border-radius:7px;font:14px/1.4 var(--num);max-width:260px;left:0;top:0}
+  #tip div{display:flex;gap:8px;align-items:center;justify-content:space-between}#tip div i{width:10px;height:10px;border-radius:50%;flex:none}#tip div span{margin-right:auto}
+  @media(max-width:860px){.duas{grid-template-columns:minmax(0,1fr)}}
+  </style>
+  <div id="detalhe">
+  <section class="w bl"><header><h2>Previsto e medido</h2><div class="chv" id="chave"></div></header><svg id="g-serie" height="320" role="img" aria-label="Curvas do valor medido e dos modelos escolhidos"></svg></section>
+  <div class="w duas">
+    <section class="bl"><h2>O erro por antecedência</h2><p>Erro médio de cada modelo por dias de antecedência. Zero é o mesmo dia. A linha tracejada é a persistência.</p><svg id="g-lead" height="270" role="img" aria-label="Erro médio por dias de antecedência"></svg></section>
+    <section class="bl" id="cx-hora"><h2>A hora em que cada um erra</h2><p>Viés médio por hora do dia. Acima de zero, o modelo previu mais que o medido.</p><svg id="g-hora" height="270" role="img" aria-label="Viés médio por hora do dia"></svg></section>
+  </div>
+
+  <style>
+  table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+  th,td{padding:9px 12px;text-align:right;border-bottom:1px solid var(--lin);white-space:nowrap}th:first-child,td:first-child{text-align:left;padding-left:0}
+  thead th{vertical-align:bottom;font-size:14px;font-weight:500;color:var(--mut);padding-block:0 4px}
+  thead button{border:0;background:none;padding:8px 0;min-height:44px;font:inherit;color:inherit;text-align:inherit}thead button:hover,thead [aria-sort] button{color:var(--ink)}thead [aria-sort] button{text-decoration:underline;text-underline-offset:4px}
+  td{font-family:var(--num);font-size:17px}td.name,th.name{font-weight:600}tr.ref td{color:var(--mut);font-weight:400}td.top{font-weight:700}
+  .conta{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px 36px;padding-block:44px 0}.conta h2{grid-column:1/-1}.conta h3{font-size:19px;font-weight:600;margin-bottom:6px}.conta p{font-size:15.5px;color:var(--mut)}
+  footer{margin-top:56px;border-top:1px solid var(--lin);padding-block:20px 40px;font-size:14px;color:var(--mut)}
+  @media(max-width:1080px){.conta{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.conta{grid-template-columns:minmax(0,1fr)}}
+  @media(max-width:600px){table{font-size:13px}td{font-size:15px}.scroll .name{position:sticky;left:0;width:36vw;background:var(--bg)}}
+  </style>
+  <section class="w bl"><header><h2>Todas as métricas</h2><button class="b" id="cp-tab">Copiar tabela</button><button class="b" id="cp-csv">Copiar pares em CSV</button></header><div class="scroll"><table id="tab"><thead></thead><tbody></tbody></table></div></section>
+  </div>
+  <section class="w conta">
+    <h2>Como a conta é feita</h2>
+    <div><h3>Mesma amostra para todos</h3><p>O ranking usa só os horários em que todos os modelos com dados completos têm previsão e a estação tem medição. Quem tem buracos aparece como amostra parcial.</p></div>
+    <div><h3>Persistência como régua</h3><p>É o palpite mais simples: repetir o valor medido no mesmo horário, tantos dias antes quanto a antecedência escolhida (ontem, no caso do mesmo dia). Ganho positivo quer dizer que o modelo errou menos que ela.</p></div>
+    <div><h3>Ponto de grade e altitude</h3><p>O Open-Meteo entrega o ponto de grade mais próximo, com temperatura ajustada para 408 m. A estação mede num ponto só, então parte do erro é representatividade.</p></div>
+    <div><h3>Máxima e mínima</h3><p>Da estação vêm os extremos reais dentro de cada hora. Dos modelos, o maior e o menor valor horário, o que tende a suavizar um pouco. Entram dias com pelo menos 20 horas medidas.</p></div>
+    <div><h3>Modelos de IA</h3><p>AIFS e AIGFS saem de 6 em 6 horas e são interpolados para cada hora. Isso pesa contra eles na comparação horária e menos na máxima e na mínima do dia.</p></div>
+    <div><h3>Mesmo dia</h3><p>A opção 0 usa a rodada mais recente que havia para cada horário, com poucas horas de antecedência. Quem roda a cada 6 horas leva vantagem sobre quem roda a cada 12.</p></div>
+    <div><h3>WeatherNext 3</h3><p id="nota-wn3">É a média de 64 cenários, o que suaviza extremos. O Open-Meteo não guarda as rodadas antigas dele, então o site salva a previsão dos próximos dias a cada visita, neste navegador. Assim as antecedências de 1 a 7 dias vão se formando.</p></div>
+    <div><h3>Horários</h3><p>O INMET publica em UTC. Aqui tudo aparece no horário de Brasília. Vento e rajada foram convertidos de m/s para km/h.</p></div>
+  </section>
+</main>
+
+<style>
+.clima{padding-block:34px 0}.clima h1{font-size:clamp(32px,4.6vw,52px);max-width:20ch}.clima>p{max-width:62ch;margin:12px 0 18px}
+</style>
+<main id="v-climatologia" class="w clima" hidden>
+  <h1 id="cl-t">O normal de cada mês em José Bonifácio</h1>
+  <p id="cl-p" class="mut">Médias de 1991 a 2020 na reanálise ERA5, para comparar com o ano escolhido.</p>
+  <label><span class="mut">Ano </span><select id="cl-ano"></select></label>
+  <div id="cl-vz" class="vazio" hidden></div>
+  <div id="cl-corpo" hidden>
+    <section class="bl"><header><h2>Máxima e mínima médias</h2><div class="chv" id="cl-ch"></div></header><svg id="g-cl-t" height="300" role="img" aria-label="Faixa normal de temperatura por mês e valores do ano"></svg></section>
+    <section class="bl"><header><h2>Chuva no mês (mm)</h2><div class="chv" id="cl-ch2"></div></header><svg id="g-cl-c" height="220" role="img" aria-label="Chuva mensal normal e do ano"></svg></section>
+    <section class="bl"><div class="scroll"><table id="cl-tab"><thead></thead><tbody></tbody></table></div></section>
+  </div>
+</main>
+
+<footer><div class="w">Observação: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">INMET, estação automática A735</a>. Previsões e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Versão 1.4.</div></footer>
+<div id="tip" hidden></div>
+
+<style>
+dialog{width:min(640px,calc(100vw - 24px));max-height:calc(100dvh - 24px);border:0;border-radius:14px;padding:24px;background:var(--bg);color:var(--ink);box-shadow:0 20px 70px #0006}dialog::backdrop{background:#0008}
+dialog h2{margin-bottom:12px}dialog ol{margin:0 0 16px;padding-left:20px;display:grid;gap:4px}dialog textarea{width:100%;min-height:96px;padding:10px;font:14px/1.4 ui-monospace,monospace;resize:vertical}
+.solta{display:grid;place-items:center;gap:4px;text-align:center;border:2px dashed var(--lin);border-radius:10px;padding:22px;margin-bottom:12px;cursor:pointer}.solta.on,.solta:hover{border-color:var(--ink)}.solta input{position:absolute;opacity:0;width:1px;height:1px}.solta:focus-within{outline:2px solid var(--s1)}
+.pe{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;justify-content:flex-end}.msg{margin-top:12px;font-weight:500}
+details{margin-top:14px}summary{cursor:pointer;padding:10px 0;font-weight:500}.man{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.man label{display:grid;gap:2px;font-size:14px;color:var(--mut)}.man input{color:var(--ink);width:100%}
+</style>
+<dialog id="d-imp" aria-labelledby="di-t">
+  <h2 id="di-t">Importar dados do INMET</h2>
+  <ol><li>Abra a <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">tabela da A735</a>, escolha as datas (até 6 meses) e gere a tabela.</li><li>Clique em Baixar CSV e solte o arquivo aqui. Copiar e colar a tabela também funciona.</li></ol>
+  <label class="solta" id="solta"><input type="file" id="arq" accept=".csv,.txt,.CSV,text/csv" multiple><strong>Solte o CSV ou toque para escolher</strong><span class="mut">Aceita também os arquivos anuais e do BDMEP</span></label>
+  <textarea id="colado" placeholder="Ou cole as linhas aqui" aria-label="Linhas da tabela do INMET"></textarea>
+  <details><summary>Digitar uma leitura</summary><form class="man" id="man"><label>Dia e hora de Brasília<input type="datetime-local" id="m-h" step="3600" required></label><label>Temperatura (°C)<input inputmode="decimal" id="m-t"></label><label>Máx. da hora (°C)<input inputmode="decimal" id="m-tx"></label><label>Mín. da hora (°C)<input inputmode="decimal" id="m-tn"></label><label>Umidade (%)<input inputmode="decimal" id="m-u"></label><label>Vento (m/s)<input inputmode="decimal" id="m-v"></label><label>Rajada (m/s)<input inputmode="decimal" id="m-r"></label><label>Chuva (mm)<input inputmode="decimal" id="m-c"></label><button class="b">Guardar leitura</button></form></details>
+  <p id="envia" class="mut" style="margin-top:12px" hidden>O que você importa aqui vale só neste navegador. Para valer em todos os aparelhos, <a target="_blank" rel="noopener">envie o CSV para a pasta inmet no GitHub</a>.</p>
+  <p class="msg" id="di-m" role="status"></p>
+  <div class="pe"><button class="b" id="cp-obs">Copiar tudo em CSV</button><button class="b" data-fecha>Fechar</button><button class="b p" id="di-ok">Importar texto colado</button></div>
+</dialog>
+<dialog id="d-om" aria-labelledby="do-t">
+  <h2 id="do-t">Trazer previsões à mão</h2>
+  <ol><li><a id="om-link" target="_blank" rel="noopener">Abra esta consulta do Open-Meteo</a>. Ela já vem com o período e a variável escolhidos.</li><li>Selecione tudo, copie e cole abaixo.</li></ol>
+  <textarea id="om-txt" aria-label="Resposta do Open-Meteo" placeholder='{"latitude":…'></textarea>
+  <p class="msg" id="om-m" role="status"></p>
+  <div class="pe"><button class="b" data-fecha>Fechar</button><button class="b p" id="om-ok">Usar previsões</button></div>
+</dialog>
+
+<script>
+{
+const AMOSTRA={"t0":499320,"obs":[[26.6,27.2,26.1,76.0,22.1,964.2,2.3,77.0,4.4],[25.5,26.6,25.2,83.0,22.5,964.2,1.3,356.0,4.7],[25.3,25.7,25.1,85.0,22.6,964.1,1.7,329.0,3.8],[24.3,25.5,24.3,90.0,22.5,964.1,1.4,155.0,5.7],[24.1,24.5,24.1,93.0,22.9,963.8,0.9,359.0,2.6],[24.0,24.3,23.9,94.0,23.0,963.7,0.5,78.0,1.8],[23.9,24.3,23.9,95.0,23.0,963.4,0.9,15.0,1.5],[23.9,24.1,23.7,96.0,23.2,962.8,1.9,51.0,3.2],[23.4,23.9,23.2,96.0,22.8,964.2,1.5,148.0,3.2],[23.6,23.6,23.2,96.0,22.9,964.7,1.8,16.0,3.5],[24.7,24.7,23.4,94.0,23.7,964.7,1.8,13.0,4.5],[26.1,26.1,24.6,85.0,23.3,965.8,3.3,360.0,5.3],[28.4,28.5,25.9,75.0,23.6,965.9,2.8,352.0,6.6],[28.8,29.4,28.1,70.0,22.9,966.0,3.4,322.0,7.9],[30.6,30.8,28.7,65.0,23.3,965.7,3.2,298.0,7.1],[30.9,32.0,30.5,63.0,23.2,965.0,3.1,319.0,6.8],[32.6,33.1,31.0,58.0,23.2,964.1,3.8,292.0,7.4],[32.8,33.6,32.3,54.0,22.1,963.2,2.8,286.0,7.9],[34.3,34.4,32.5,51.0,22.8,962.2,3.1,299.0,7.2],[33.4,34.9,33.2,51.0,21.9,961.4,2.9,315.0,7.5],[32.1,33.6,31.5,55.0,21.9,960.4,2.9,329.0,6.7],[30.1,32.3,30.0,60.0,21.5,961.5,2.0,330.0,5.9],[28.3,30.1,28.2,70.0,22.2,961.9,1.2,334.0,3.8],[27.3,28.3,26.8,75.0,22.6,963.3,1.2,49.0,3.4],[26.6,27.4,26.6,78.0,22.6,963.6,1.3,7.0,2.9],[26.0,26.8,25.8,81.0,22.5,964.2,1.5,46.0,2.6],[25.4,26.1,25.0,86.0,22.9,966.0,3.0,153.0,6.2],[23.6,25.6,23.6,93.0,22.5,966.1,1.3,109.0,7.5],[23.6,23.8,23.3,97.0,23.0,966.1,1.2,309.0,4.4],[22.8,23.6,22.3,97.0,22.4,964.8,1.7,34.0,3.3],[23.0,23.4,22.7,97.0,22.4,963.7,2.9,35.0,5.8],[22.9,23.1,22.8,97.0,22.4,963.9,2.1,24.0,5.8],[22.7,23.1,22.7,97.0,22.3,964.4,1.6,36.0,3.7],[22.9,23.1,22.6,97.0,22.5,965.4,1.7,20.0,3.3],[24.1,24.2,22.9,97.0,23.6,965.4,2.0,11.0,4.3],[25.1,25.2,23.9,96.0,24.4,965.7,1.9,360.0,4.3],[28.1,28.1,24.9,78.0,24.0,965.5,2.4,349.0,5.5],[29.9,30.0,28.0,72.0,24.3,966.2,2.9,336.0,5.3],[31.1,31.9,29.8,68.0,24.5,965.8,3.2,335.0,7.1],[32.2,32.3,31.0,60.0,23.4,965.6,3.3,320.0,7.5],[33.5,33.6,32.0,57.0,23.9,964.7,2.8,297.0,6.9],[31.8,33.9,31.8,61.0,23.3,964.1,3.3,285.0,7.5],[31.4,31.8,30.5,68.0,24.9,963.8,1.2,250.0,7.5],[26.5,32.0,26.5,73.0,21.4,963.9,4.7,165.0,9.7],[23.9,26.5,22.5,95.0,23.1,963.8,1.9,158.0,10.9],[23.8,24.4,23.7,95.0,22.9,964.5,2.3,133.0,4.7],[23.7,23.9,23.4,96.0,23.0,965.7,0.8,255.0,4.7],[20.6,23.9,20.1,97.0,20.2,965.2,1.4,89.0,12.0],[20.6,20.8,20.6,97.0,20.1,966.6,2.5,24.0,5.9],[21.0,21.2,20.6,98.0,20.6,967.0,3.2,27.0,6.2],[21.6,21.6,21.0,97.0,21.1,966.1,3.1,35.0,6.2],[21.6,21.7,21.4,97.0,21.1,965.3,1.7,50.0,5.6],[21.8,21.9,21.5,97.0,21.3,966.1,2.3,224.0,4.8],[21.4,21.8,21.2,97.0,20.9,965.6,0.7,205.0,4.5],[21.6,21.6,21.1,98.0,21.2,965.6,0.4,338.0,3.0],[21.7,21.7,21.4,98.0,21.4,966.2,1.7,34.0,3.4],[21.8,21.8,21.5,98.0,21.4,966.9,1.0,89.0,3.5],[22.1,22.1,21.6,98.0,21.7,967.7,1.0,154.0,2.2],[22.5,22.5,21.9,98.0,22.1,968.0,1.7,44.0,3.4],[23.6,23.8,22.4,96.0,22.9,969.2,0.5,257.0,3.4],[25.3,25.5,23.6,89.0,23.3,969.3,1.3,1.0,2.3],[28.3,28.6,25.3,70.0,22.4,969.4,2.4,349.0,4.5],[30.0,30.4,28.2,68.0,23.4,969.1,2.6,347.0,5.6],[31.1,31.5,29.7,61.0,22.8,968.4,2.4,339.0,5.2],[33.1,33.1,31.1,56.0,23.2,967.9,1.6,320.0,5.4],[33.8,34.1,32.8,52.0,22.5,967.2,2.5,282.0,5.3],[34.2,34.3,33.5,48.0,21.7,966.3,2.0,295.0,5.4],[34.9,34.9,33.4,46.0,21.6,965.5,1.6,275.0,4.9],[33.9,34.9,33.9,49.0,21.8,965.1,2.0,239.0,4.7],[31.7,34.1,31.6,56.0,21.9,966.0,1.4,249.0,4.4],[28.3,31.7,28.3,71.0,22.6,965.6,0.7,339.0,2.6],[25.7,28.4,25.7,76.0,21.2,967.1,2.6,208.0,12.3],[25.0,25.8,25.0,83.0,21.8,968.0,0.9,258.0,5.8],[25.1,25.4,24.5,85.0,22.4,969.2,0.9,274.0,5.0],[24.7,25.3,24.5,86.0,22.2,968.9,1.1,190.0,3.4],[24.0,24.7,23.9,92.0,22.6,968.5,1.0,51.0,2.1],[24.1,24.4,23.8,92.0,22.8,967.5,1.5,359.0,3.2],[23.9,24.3,23.8,93.0,22.7,967.7,1.1,354.0,3.5],[23.7,24.0,23.6,95.0,22.8,967.2,0.9,39.0,2.6],[23.7,23.9,23.6,95.0,22.9,967.0,0.8,323.0,2.2],[23.2,23.8,23.1,96.0,22.5,967.3,0.7,130.0,2.2],[23.3,23.3,22.9,97.0,22.7,967.7,0.9,136.0,1.9],[25.7,25.7,23.1,92.0,24.3,968.9,1.5,37.0,2.8],[28.0,28.2,25.2,77.0,23.6,969.1,1.6,36.0,4.0],[30.2,30.3,27.8,67.0,23.3,969.3,2.0,355.0,3.6],[31.7,31.8,30.0,60.0,23.0,969.2,1.4,250.0,3.6],[32.7,33.0,31.5,57.0,23.2,969.0,2.0,358.0,4.3],[33.7,33.8,32.7,52.0,22.5,968.1,1.8,302.0,4.9],[33.2,34.9,33.0,52.0,22.1,967.4,2.3,355.0,5.5],[33.5,35.3,33.0,49.0,21.4,966.6,2.0,322.0,5.5],[35.2,35.6,33.5,42.0,20.4,965.7,1.8,288.0,5.5],[35.6,35.8,35.2,41.0,20.3,965.1,1.6,248.0,4.4],[35.1,35.9,34.9,44.0,20.9,965.0,1.4,270.0,3.6],[34.0,35.2,33.9,50.0,22.0,965.1,1.6,219.0,3.8],[30.0,34.0,30.0,66.0,23.1,965.5,1.1,201.0,3.8],[28.2,30.1,28.2,78.0,24.0,966.1,1.2,296.0,3.1],[27.0,28.8,26.9,81.0,23.6,966.6,0.7,21.0,3.5],[26.5,27.0,25.8,87.0,24.1,966.9,1.4,66.0,2.3],[25.6,26.6,25.5,89.0,23.7,966.9,0.3,11.0,2.3],[24.8,25.6,24.6,93.0,23.5,965.9,0.3,149.0,0.9],[25.0,25.0,24.5,94.0,24.0,965.3,1.1,47.0,2.0],[24.5,25.0,24.2,95.0,23.6,964.7,1.2,51.0,2.9],[24.2,24.5,24.0,95.0,23.4,964.4,1.4,53.0,2.1],[23.9,24.2,23.7,96.0,23.2,964.4,0.7,75.0,2.1],[23.4,23.9,23.3,96.0,22.8,964.5,0.8,46.0,1.7],[23.4,23.6,23.1,97.0,22.9,965.6,0.7,58.0,1.7],[27.3,27.3,23.4,88.0,25.2,966.2,0.7,78.0,1.9],[29.4,29.6,27.1,74.0,24.3,966.7,0.7,264.0,1.7],[31.8,31.9,29.5,64.0,24.1,967.8,1.1,227.0,2.5],[33.1,33.7,31.6,56.0,23.2,967.6,1.3,310.0,2.6],[34.5,34.6,32.9,53.0,23.5,967.1,1.3,360.0,4.0],[34.6,35.3,34.2,47.0,21.5,966.6,1.8,338.0,4.7],[35.1,35.9,34.1,45.0,21.4,965.9,1.4,267.0,4.5],[34.1,36.2,33.8,53.0,23.1,965.0,1.5,328.0,4.6],[32.7,34.4,31.8,53.0,21.9,964.8,1.4,240.0,6.5],[31.3,32.8,30.8,63.0,23.5,964.6,1.5,199.0,6.3],[31.4,31.8,30.8,59.0,22.4,964.6,1.9,246.0,5.2],[30.6,32.5,30.5,63.0,22.8,964.8,1.6,202.0,3.7],[28.9,30.9,28.8,70.0,23.0,964.8,1.4,130.0,3.1],[27.6,29.0,27.5,72.0,22.1,965.2,1.7,119.0,4.6],[25.9,27.6,25.8,82.0,22.5,965.9,0.8,141.0,3.3],[25.5,25.9,24.8,84.0,22.6,966.2,0.8,183.0,2.1],[25.1,25.7,25.0,85.0,22.5,966.6,0.7,85.0,2.7],[25.2,25.2,24.8,85.0,22.4,965.6,2.0,41.0,4.3],[24.2,25.2,23.8,88.0,22.1,965.5,1.2,127.0,3.4],[23.5,24.4,23.4,90.0,21.8,964.8,1.0,186.0,2.7],[23.2,23.9,23.1,90.0,21.5,964.7,0.8,64.0,2.3],[22.5,23.4,22.3,95.0,21.5,964.5,0.7,32.0,1.5],[22.4,22.8,22.3,94.0,21.5,964.5,1.3,23.0,2.2],[22.3,22.7,22.0,95.0,21.5,964.8,1.0,107.0,2.2],[24.8,24.9,22.3,87.0,22.5,965.1,1.1,51.0,2.2],[28.7,28.8,24.8,71.0,22.9,965.9,1.1,59.0,2.2],[31.7,32.1,28.6,64.0,24.2,966.4,1.3,162.0,3.4],[33.3,33.8,31.4,53.0,22.3,966.6,1.4,25.0,3.5],[35.2,35.4,33.1,48.0,22.7,966.4,1.0,307.0,3.5],[36.4,36.4,35.1,40.0,20.6,966.0,2.0,311.0,4.1],[36.7,37.2,35.2,33.0,18.0,965.4,2.4,326.0,5.7],[36.7,37.2,36.1,36.0,19.1,964.5,1.9,294.0,5.7],[37.1,37.7,36.2,31.0,17.2,963.8,2.3,278.0,4.7],[37.4,37.4,36.5,30.0,16.9,963.2,1.3,280.0,4.7],[37.0,37.4,36.7,30.0,16.7,962.9,1.3,256.0,3.4],[35.5,37.0,35.3,36.0,18.2,962.7,1.3,244.0,2.4],[29.1,35.5,29.1,65.0,21.8,963.0,1.3,168.0,1.9],[27.8,30.5,27.4,72.0,22.4,963.5,0.9,127.0,3.2],[26.8,28.0,26.7,79.0,22.9,964.7,0.8,30.0,2.4],[25.7,26.7,25.7,84.0,22.8,965.7,0.7,31.0,1.6],[25.2,26.0,25.1,87.0,23.0,965.7,1.6,55.0,2.2],[24.5,25.4,24.1,91.0,23.0,965.3,1.1,84.0,2.6],[23.9,24.8,23.9,93.0,22.7,964.2,1.8,55.0,3.0],[23.1,24.0,23.0,94.0,22.0,963.6,0.4,110.0,3.0],[22.9,23.4,22.8,94.0,21.9,963.2,0.7,38.0,1.6],[23.0,23.1,22.7,94.0,22.0,963.2,1.4,47.0,2.8],[22.5,23.2,22.4,94.0,21.5,963.2,1.1,29.0,2.7],[23.1,23.1,22.3,93.0,21.9,963.8,1.3,23.0,2.1],[26.9,27.1,22.9,80.0,23.2,964.8,0.6,94.0,2.0],[29.5,29.5,26.8,71.0,23.7,965.6,1.5,156.0,3.0],[31.9,31.9,29.4,60.0,23.1,966.3,0.7,174.0,2.8],[33.2,33.4,31.8,53.0,22.2,966.7,1.0,252.0,2.6],[34.8,35.1,33.1,44.0,20.8,966.4,1.4,350.0,2.9],[36.5,36.6,34.8,40.0,20.5,966.2,1.3,230.0,3.6],[37.1,37.5,36.1,39.0,20.8,965.8,1.9,304.0,3.9],[37.8,37.9,35.8,35.0,19.5,965.3,0.9,245.0,4.5],[37.1,38.1,37.0,34.0,18.8,964.8,2.1,212.0,5.1],[37.4,37.9,36.8,34.0,18.8,964.0,2.0,249.0,5.5],[36.8,37.4,36.7,33.0,17.9,963.5,1.6,245.0,4.4],[36.5,37.1,36.3,37.0,19.3,963.3,0.9,257.0,3.1],[30.6,36.6,30.4,58.0,21.3,963.6,0.6,248.0,1.6],[29.1,30.6,28.7,71.0,23.3,964.9,1.4,70.0,1.9],[28.1,29.4,28.0,69.0,21.8,966.0,2.9,34.0,8.5],[26.3,28.1,26.3,73.0,21.2,966.2,2.0,23.0,6.2],[26.1,26.4,25.2,77.0,21.8,966.7,2.2,89.0,6.4],[25.5,26.7,25.5,77.0,21.1,965.4,1.1,11.0,7.5],[24.5,25.6,24.5,81.0,20.9,964.5,0.5,353.0,2.7],[23.3,24.5,23.3,88.0,21.2,964.3,2.2,175.0,4.3],[23.6,23.7,22.6,89.0,21.7,964.4,2.5,121.0,6.0],[22.7,23.7,22.5,92.0,21.3,964.1,0.7,37.0,5.2],[22.4,23.0,22.2,94.0,21.3,964.6,1.1,63.0,1.8],[22.5,22.5,22.1,94.0,21.5,965.2,1.1,75.0,2.0],[25.6,25.9,22.5,80.0,21.8,966.0,0.9,51.0,2.2],[27.9,28.1,25.6,71.0,22.3,966.3,1.8,17.0,4.0],[30.7,30.7,27.9,63.0,22.8,966.6,1.1,358.0,4.1],[32.7,32.9,30.2,55.0,22.6,966.4,1.4,350.0,2.9],[34.4,34.6,32.5,49.0,22.1,965.9,1.7,290.0,3.5],[35.3,35.4,34.1,46.0,22.0,965.1,1.7,342.0,4.0],[36.4,36.5,35.0,47.0,23.2,964.0,1.7,337.0,4.1],[37.4,37.5,35.7,41.0,22.0,963.3,1.9,299.0,4.5],[35.8,37.4,35.0,45.0,22.0,962.6,1.3,293.0,4.1],[36.4,37.8,35.9,41.0,21.1,961.9,2.1,313.0,5.1],[37.1,37.7,36.4,41.0,21.6,961.4,1.8,251.0,4.4],[32.6,37.2,32.6,57.0,23.1,961.7,1.5,193.0,3.7],[30.0,32.6,30.0,69.0,23.7,962.7,1.4,152.0,2.9],[28.9,31.1,28.3,65.0,21.8,964.2,2.4,14.0,6.9],[25.8,29.1,25.7,71.0,20.1,963.7,3.0,139.0,8.2]],"f0":499323,"prev":{"google_weathernext3_ensemble_mean":{"0":[25.0,24.8,24.5,24.2,22.6,22.5,22.8,23.5,24.8,26.1,27.6,29.0,30.3,31.3,32.0,32.2,32.9,32.2,30.8,28.9,27.0,25.5,24.4,23.8,23.3,22.8,22.5,22.3,22.7,22.7,22.8,23.5,24.9,26.9,28.7,30.7,31.9,31.9,31.1,29.6,29.4,28.7,27.5,25.8,24.0,22.9,22.1,22.0,22.0,22.0,21.9,21.9,22.0,22.0,22.1,22.7,23.9,25.7,28.2,30.0,31.4,32.4,33.3,33.8,34.0,33.5,32.3,30.2,28.2,26.6,25.9,25.5,25.1,24.8,24.4,24.1,24.0,23.8,24.0,25.4,27.4,29.3,31.1,32.2,33.0,33.7,34.2,34.5,35.3,34.9,33.5,31.3,29.2,27.9,27.1,26.4,26.0,25.7,25.3,24.9,24.9,24.6,25.0,26.7,29.1,31.2,32.5,33.7,34.4,34.5,34.2,33.5,32.6,31.6,30.3,28.8,27.6,26.7,26.9,26.6,26.4,26.0,25.5,24.9,24.2,23.9,24.5,26.5,29.2,31.6,33.9,35.3,36.2,36.8,37.2,37.3,37.6,37.0,35.3,32.8,30.4,28.7,27.6,26.9,26.2,25.7,25.0,24.3,24.3,23.8,24.2,26.1,28.8,31.3,33.5,35.1,36.4,37.2,37.8,38.0,37.9,37.3,35.7,33.3,31.0,29.4,27.6,26.8,26.2,25.6,24.9,24.3,23.9,23.5,23.9,25.8,28.5,31.0,33.2,34.7,35.6,36.3,36.6,36.6,35.8,35.0,33.3,31.2,29.4,28.2,27.8,27.1,26.5,26.0,25.5,25.0,24.9,24.3,24.5,26.1,28.8,31.5,33.7,35.2,36.1,36.8,37.2,37.2,36.6,35.7,33.9,31.7,29.6,28.1,27.6,26.8]},"ecmwf_ifs":{"0":[23.5,23.2,23.2,23.5,23.1,23.1,23.3,24.1,25.2,27.0,28.5,29.5,28.8,26.9,26.4,26.9,29.1,28.1,27.7,26.3,25.6,23.7,23.3,23.0,22.6,22.2,22.0,22.5,22.7,22.6,22.8,23.2,24.1,26.7,29.5,30.8,31.6,32.1,32.4,25.9,24.0,25.4,25.2,24.4,23.8,22.5,22.6,22.5,22.3,21.9,21.8,22.3,22.2,22.3,21.8,22.2,22.9,26.8,28.3,29.3,30.4,31.6,31.7,31.7,33.0,32.3,31.1,28.8,27.7,26.6,26.0,25.3,24.4,23.7,23.4,24.2,23.7,23.6,23.4,24.8,26.6,29.3,30.8,31.7,32.3,32.3,32.2,33.7,33.8,33.1,30.5,29.0,28.5,27.2,26.5,26.0,25.4,25.0,24.6,24.7,24.4,24.3,24.1,25.9,28.1,30.7,32.8,33.8,34.3,34.5,34.7,33.7,33.0,32.6,30.9,29.0,28.0,27.0,26.7,26.5,26.1,25.4,24.5,23.9,23.6,23.2,23.3,25.3,28.1,31.6,33.8,35.2,36.1,36.6,36.8,37.2,36.9,36.5,35.7,32.9,31.5,30.9,29.9,28.6,27.5,26.8,26.2,25.8,25.2,25.0,24.8,26.4,29.0,31.6,34.3,36.0,37.4,37.8,37.9,38.4,37.9,37.2,35.8,31.0,30.9,28.4,27.4,26.7,26.0,25.5,25.1,24.8,24.3,23.7,23.6,25.5,28.1,30.7,33.0,34.4,35.3,35.9,36.1,36.3,36.3,32.4,31.3,30.5,30.1,29.5,29.2,28.3,26.3,25.6,24.8,24.2,23.8,23.6,23.6,25.4,27.8,30.2,32.7,34.5,35.9,37.4,37.9,38.1,37.6,36.1,35.0,33.0,32.0,31.3,30.7,28.4],"1":[23.0,22.6,22.5,22.5,22.3,22.1,22.2,23.5,24.9,26.8,28.7,29.2,29.3,29.6,29.7,25.5,27.3,26.9,26.6,25.6,25.5,24.3,23.9,23.7,23.7,23.5,23.1,22.4,22.4,22.4,22.5,23.7,25.4,27.9,28.8,29.4,30.5,30.9,31.0,30.4,30.2,26.7,25.3,24.4,23.9,25.4,24.8,24.3,24.0,23.5,23.0,22.6,22.4,22.3,22.4,24.2,26.4,27.8,28.9,30.5,30.8,29.5,29.9,25.6,25.8,26.8,26.4,24.8,24.4,25.0,24.3,23.9,23.6,23.2,23.0,21.8,21.6,21.4,21.6,23.3,25.6,26.5,28.4,29.8,30.7,31.1,31.5,33.7,33.1,32.2,31.7,29.7,28.5,27.2,26.7,26.0,25.4,24.6,24.0,24.2,23.9,23.5,23.7,25.6,27.8,29.6,31.5,32.7,33.4,33.7,33.6,34.5,33.1,31.9,31.2,29.8,28.8,26.8,26.3,25.8,25.1,24.6,24.1,23.3,22.7,22.4,22.6,24.6,26.7,30.5,32.6,34.1,35.5,36.1,36.3,35.5,35.0,34.2,32.9,31.2,30.3,30.7,29.5,28.7,28.0,27.2,26.7,25.3,24.8,24.3,24.2,26.3,29.1,32.7,34.9,36.4,37.3,38.0,38.2,38.5,38.1,37.1,35.7,34.2,32.8,29.9,28.8,27.9,27.1,26.5,25.9,25.1,24.6,24.1,23.8,25.8,28.5,32.1,34.3,35.7,36.8,37.3,36.8,37.2,36.9,35.8,34.3,32.5,31.2,28.8,28.2,27.7,27.0,26.2,25.6,24.8,24.3,24.1,23.9,25.8,28.2,31.8,34.2,36.2,37.0,37.6,38.0,37.5,37.0,36.4,35.4,34.0,31.5,31.3,30.7,28.4],"3":[22.7,22.6,22.4,22.0,21.8,21.5,21.8,22.9,24.5,25.6,26.5,27.1,27.2,27.9,28.4,23.5,23.7,24.9,25.0,24.5,23.9,22.9,22.8,22.3,22.5,22.5,22.4,21.8,21.8,22.0,22.1,23.7,25.8,26.8,28.2,28.6,27.4,28.2,29.7,27.4,28.6,25.4,24.1,24.0,23.7,23.8,23.4,22.9,22.8,22.8,22.7,21.8,22.0,22.0,22.0,23.4,25.1,27.1,29.0,30.5,31.2,31.5,31.6,31.6,31.4,30.7,29.2,25.1,24.2,23.7,23.3,22.9,22.8,22.6,22.4,22.2,22.1,22.0,22.1,23.5,25.0,26.7,28.3,29.6,30.7,31.2,31.6,32.6,32.2,31.6,30.5,28.6,27.6,26.9,26.4,25.9,25.1,24.5,24.3,24.0,23.5,23.2,23.6,25.7,27.6,29.0,30.5,31.3,31.9,32.5,32.5,32.5,32.3,32.1,30.6,28.9,27.7,28.0,26.9,26.4,26.0,25.3,24.7,24.0,23.7,23.4,23.5,25.5,28.0,30.5,32.8,34.2,35.1,35.4,34.8,37.1,37.1,36.6,35.4,33.6,32.0,30.1,29.4,28.6,27.4,26.5,26.0,25.5,25.1,24.9,24.7,26.9,29.9,32.3,34.6,36.2,37.2,37.5,37.6,37.8,36.8,36.3,35.6,33.5,32.5,30.6,28.9,27.9,27.5,26.9,26.1,25.5,25.3,25.0,24.8,26.8,29.3,32.7,34.9,36.5,37.5,37.9,35.7,35.4,35.5,35.1,34.6,32.6,31.5,30.1,29.1,28.2,27.5,26.9,26.5,26.1,25.4,25.1,24.8,27.3,30.6,31.1,33.4,35.3,36.5,37.0,37.4,38.3,38.1,37.3,31.3,30.3,29.7,28.7,28.3,27.9],"5":[22.3,22.2,22.0,21.1,21.1,21.3,21.8,23.0,24.5,25.9,27.3,28.7,29.3,28.3,26.3,26.2,25.8,25.4,24.9,24.1,23.2,22.3,22.3,22.4,22.5,22.4,22.2,22.4,22.1,21.9,22.2,23.1,24.5,26.2,27.2,28.0,28.6,28.9,28.9,29.4,28.7,27.6,26.4,25.0,23.4,23.7,23.3,23.1,23.0,22.8,22.7,22.0,21.8,21.7,22.0,22.8,24.0,25.6,26.8,27.9,28.2,27.3,25.7,30.2,30.1,29.7,28.8,27.0,24.7,24.0,23.4,23.3,23.1,22.9,22.7,22.5,22.4,22.4,22.7,23.7,25.0,25.0,26.5,28.1,29.3,30.0,30.3,30.7,30.2,29.5,28.6,27.4,26.1,25.5,24.6,24.1,23.6,23.2,23.0,23.2,22.8,22.5,22.8,24.3,26.5,29.2,30.5,31.5,32.3,32.7,32.8,33.0,32.3,31.1,30.0,29.0,28.0,24.5,23.9,23.8,23.6,23.3,22.9,24.4,24.0,23.7,24.1,25.6,27.9,29.2,30.7,32.0,33.0,33.4,33.4,34.5,33.8,32.7,31.7,30.8,29.9,29.4,28.4,27.7,27.0,26.5,26.0,24.4,23.8,23.4,23.9,25.8,28.6,30.9,32.8,34.4,35.5,36.2,36.5,33.2,32.7,32.2,31.5,30.1,28.4,28.2,27.2,26.5,25.9,25.4,25.0,25.7,25.0,24.3,24.5,26.1,28.6,31.4,33.2,34.6,35.5,35.9,35.8,36.2,35.5,34.4,33.3,32.0,30.7,29.4,28.3,27.4,26.7,26.0,25.5,24.1,23.4,22.8,23.2,25.3,28.5,31.4,33.4,34.9,36.0,36.5,36.5,37.0,36.3,35.3,33.8,31.6,29.0,27.9,27.0,26.6]},"ecmwf_aifs025_single":{"0":[24.1,23.8,23.7,23.8,24.2,24.7,25.4,26.2,26.9,27.5,28.0,28.5,29.0,29.4,29.5,29.4,28.9,28.0,26.9,25.7,24.7,24.0,23.5,23.3,23.1,23.1,23.2,23.4,23.8,24.4,25.1,25.9,26.6,27.3,28.0,28.8,29.6,30.2,30.5,30.5,29.8,28.6,27.2,25.7,24.3,23.4,22.8,22.4,22.2,22.1,22.2,22.3,22.6,23.0,23.5,24.2,25.0,25.9,27.1,28.7,30.5,32.1,33.3,33.7,33.3,32.2,30.6,28.9,27.4,26.2,25.4,24.7,24.2,23.8,23.6,23.7,24.2,25.0,26.0,27.1,28.2,29.2,30.1,31.2,32.3,33.3,33.9,34.0,33.6,32.6,31.3,30.0,28.7,27.7,27.0,26.3,25.6,25.2,25.0,25.1,25.7,26.7,27.9,29.2,30.4,31.3,32.0,32.7,33.2,33.5,33.7,33.5,32.8,31.8,30.5,29.2,27.9,27.0,26.2,25.4,24.8,24.3,24.1,24.2,24.8,25.9,27.2,28.7,30.1,31.2,32.3,33.5,34.7,35.6,36.2,36.3,35.8,34.6,33.1,31.5,30.0,28.8,27.8,26.9,26.1,25.5,25.1,25.1,25.6,26.5,27.6,28.9,30.1,31.3,32.5,33.9,35.3,36.4,37.2,37.3,36.5,35.0,33.0,31.0,29.1,27.6,26.6,25.7,24.9,24.4,24.1,24.1,24.5,25.2,26.2,27.3,28.4,29.4,30.6,31.9,33.3,34.5,35.3,35.6,35.2,34.1,32.7,31.2,29.8,28.7,27.8,27.0,24.4,24.1,24.0,24.2,24.7,25.4,26.5,27.6,28.8,30.0,31.3,33.0,34.7,36.2,37.2,37.6,37.1,35.9,34.2,32.4,30.7,29.4,28.3,27.3],"1":[23.8,23.5,23.4,23.4,23.7,24.2,24.8,25.5,26.2,26.8,27.4,28.1,28.8,29.4,29.7,29.7,29.3,28.6,27.6,26.6,25.6,24.9,24.3,23.8,23.4,23.1,23.0,23.1,23.4,24.1,24.9,25.8,26.6,27.4,28.2,29.1,30.0,30.7,31.1,31.1,30.5,29.3,27.8,26.3,24.9,23.9,23.2,22.7,22.4,22.2,22.2,22.3,22.7,23.2,24.0,24.8,25.6,26.3,27.1,28.0,29.0,29.8,30.3,30.4,29.9,29.0,27.8,26.5,25.3,24.5,24.0,23.6,23.4,23.3,23.3,23.6,24.1,24.8,25.7,26.7,27.7,28.6,29.7,31.0,32.3,33.4,34.2,34.6,34.3,33.5,32.4,31.1,29.9,29.0,28.1,27.2,26.4,25.7,25.2,25.2,25.6,26.4,27.6,28.8,29.9,30.9,31.8,32.8,33.8,34.6,35.0,35.1,34.5,33.5,32.2,30.7,29.4,28.3,27.5,26.7,26.0,25.4,25.1,25.2,25.6,26.5,27.6,28.8,30.0,31.0,32.1,33.3,34.5,35.5,36.1,36.3,35.9,34.9,33.6,32.2,30.9,29.8,28.8,27.9,26.9,26.2,25.8,25.8,26.3,27.3,28.6,30.0,31.4,32.6,33.7,34.9,36.1,37.1,37.7,37.8,37.2,36.0,34.4,32.6,31.0,29.7,28.7,27.7,26.8,26.1,25.7,25.6,26.1,27.0,28.2,29.5,30.8,31.8,32.8,33.7,34.7,35.4,35.9,35.9,35.3,34.3,33.0,31.5,30.1,29.1,28.2,27.3,26.5,25.8,25.5,25.5,25.9,26.8,27.9,29.2,30.5,31.6,32.7,34.1,35.5,36.6,37.4,37.6,37.0,35.7,34.1,32.3,30.7,29.4,28.3,27.3],"3":[23.1,22.9,22.8,22.9,23.2,23.6,24.2,24.8,25.5,26.0,26.6,27.3,28.0,28.6,29.0,29.1,28.8,28.3,27.5,26.7,25.9,25.4,24.9,24.5,24.1,23.8,23.7,23.8,24.1,24.7,25.4,26.2,27.0,27.7,28.5,29.4,30.4,31.2,31.6,31.5,30.7,29.2,27.4,25.5,23.9,22.7,22.1,21.8,21.7,21.8,22.0,22.2,22.6,23.2,23.8,24.6,25.4,26.1,27.0,28.2,29.3,30.3,31.0,31.2,30.8,29.8,28.5,27.1,25.8,24.9,24.2,23.7,23.3,23.0,22.9,22.9,23.2,23.7,24.3,25.0,25.9,26.8,27.9,29.4,31.0,32.5,33.6,34.1,33.9,33.1,32.0,30.7,29.5,28.5,27.7,26.9,26.1,25.4,25.0,25.0,25.4,26.1,27.1,28.2,29.3,30.3,31.3,32.5,33.6,34.6,35.2,35.4,35.0,34.2,33.0,31.7,30.4,29.5,28.7,27.9,27.2,26.6,26.3,26.3,26.7,27.4,28.4,29.6,30.7,31.7,32.8,34.1,35.4,36.5,37.3,37.5,37.0,35.9,34.5,32.9,31.5,30.3,29.4,28.6,27.8,27.2,26.9,26.9,27.3,28.1,29.1,30.3,31.4,32.5,33.6,34.9,36.2,37.4,38.1,38.2,37.6,36.3,34.5,32.7,31.0,29.7,28.7,27.7,27.0,26.4,26.0,26.0,26.4,27.1,28.1,29.3,30.4,31.3,32.3,33.4,34.5,35.4,35.9,36.0,35.3,34.0,32.4,30.7,29.1,27.9,27.1,26.3,25.7,25.3,25.1,25.2,25.6,26.5,27.5,28.7,29.9,31.0,32.2,33.6,35.1,36.3,37.1,37.2,36.4,34.9,32.9,30.8,28.9,27.5,26.5,25.7],"5":[23.2,22.9,22.8,22.9,23.1,23.6,24.2,24.8,25.5,26.1,26.8,27.7,28.5,29.2,29.7,29.9,29.5,28.8,27.9,26.9,25.9,25.2,24.6,24.1,23.7,23.3,23.2,23.2,23.6,24.2,24.9,25.8,26.6,27.2,27.8,28.5,29.1,29.6,29.8,29.7,29.0,27.8,26.4,24.9,23.6,22.7,22.2,21.9,21.7,21.7,21.9,22.0,22.3,22.7,23.2,23.8,24.4,25.0,25.7,26.5,27.4,28.3,28.9,29.1,29.0,28.5,27.8,27.1,26.3,25.8,25.3,24.8,24.4,24.0,23.8,23.8,24.0,24.4,24.9,25.5,26.3,27.0,28.0,29.3,30.6,31.8,32.7,33.1,32.9,32.2,31.2,30.0,28.9,28.1,27.3,26.6,25.9,25.3,25.0,25.0,25.5,26.3,27.4,28.6,29.8,30.8,31.8,32.9,33.9,34.9,35.5,35.6,35.2,34.3,33.0,31.7,30.4,29.4,28.6,27.8,27.1,26.5,26.2,26.2,26.6,27.4,28.4,29.6,30.7,31.8,32.9,34.2,35.5,36.6,37.4,37.6,37.1,36.0,34.5,32.9,31.4,30.3,29.3,28.5,27.7,27.0,26.6,26.6,26.9,27.6,28.5,29.6,30.6,31.6,32.6,33.8,35.0,36.1,36.7,36.8,36.1,34.7,33.0,31.1,29.4,28.2,27.3,26.5,25.9,25.5,25.3,25.3,25.7,26.3,27.1,28.1,29.2,30.2,31.4,32.9,34.5,35.9,36.8,37.1,36.6,35.3,33.6,31.8,30.1,28.8,27.8,27.0,26.2,25.7,25.4,25.4,25.8,26.5,27.5,28.6,29.7,30.7,31.7,32.8,34.0,34.9,35.5,35.6,34.9,33.6,31.9,30.1,28.5,27.3,26.4,25.7]},"gfs_seamless":{"0":[23.9,23.7,23.2,22.8,22.8,22.3,22.2,22.3,22.4,23.9,25.0,25.8,27.7,30.0,31.2,31.6,31.5,31.0,28.1,23.9,22.9,23.4,23.2,22.9,22.9,22.7,22.6,22.1,22.1,21.8,21.6,22.6,25.0,28.2,30.4,31.7,32.5,33.2,33.8,33.8,33.2,32.0,29.1,27.3,25.6,24.6,24.4,24.7,24.8,24.0,23.7,23.3,22.6,22.4,22.6,23.8,25.2,28.5,30.9,32.8,34.0,34.9,34.7,32.4,32.4,31.5,31.8,29.2,24.6,23.3,23.3,23.7,23.6,23.2,22.9,22.7,22.6,22.5,22.7,23.9,25.8,28.0,29.8,31.3,32.5,33.6,34.7,34.8,34.6,34.4,32.0,29.6,29.3,28.6,29.1,28.9,28.3,26.6,25.8,25.3,24.8,24.8,24.7,26.1,28.4,30.7,32.6,33.9,35.0,35.7,36.1,33.7,31.5,31.3,31.2,27.9,27.6,26.9,26.8,26.6,25.8,25.0,24.7,25.1,24.9,24.9,24.9,26.7,28.9,31.6,33.5,35.3,36.8,37.7,38.2,38.4,38.1,36.5,32.6,31.6,30.1,29.1,28.6,28.0,27.7,27.4,27.0,26.1,25.6,25.4,25.2,27.0,30.3,33.3,35.9,37.5,38.6,39.1,39.5,38.6,34.4,33.3,32.5,32.0,30.4,29.9,30.9,30.6,30.3,28.5,27.6,26.8,26.0,25.9,25.6,26.7,29.2,31.0,32.8,34.3,35.9,36.8,36.9,37.0,36.6,34.1,24.4,24.9,26.5,26.2,24.2,24.1,24.3,24.2,24.1,23.8,23.7,23.7,23.7,25.7,28.5,31.2,33.5,35.8,37.2,37.9,38.4,38.6,35.3,31.4,29.2,27.3,27.4,27.1,27.0,26.4],"1":[23.1,23.3,22.5,22.7,23.0,23.0,21.9,22.5,22.4,22.4,22.8,26.8,28.6,28.9,28.9,28.2,27.2,27.1,26.0,25.6,24.3,23.6,23.5,23.3,23.2,23.1,23.0,23.6,23.4,23.1,23.1,24.1,26.0,28.6,30.4,31.8,33.0,34.0,34.4,33.9,33.4,31.8,30.3,28.1,23.8,21.3,21.3,21.1,21.3,21.2,21.1,24.0,23.3,23.3,23.3,24.9,26.8,30.0,32.2,33.6,34.7,35.7,36.4,36.3,36.0,34.7,28.3,25.2,25.6,24.1,24.5,24.0,23.4,23.6,23.2,23.5,23.4,23.0,23.1,24.9,27.3,29.9,32.5,34.4,35.9,36.9,37.5,36.1,35.8,34.8,31.5,25.9,24.8,27.4,27.2,26.7,26.7,26.5,25.3,25.6,25.3,24.9,24.5,26.3,28.5,30.8,32.6,34.0,35.1,36.0,36.7,34.6,30.9,31.2,29.0,26.1,26.0,25.7,26.4,26.4,26.5,26.2,25.4,25.2,24.5,24.1,24.1,25.2,28.6,31.6,33.8,35.4,36.6,37.5,37.9,37.7,37.4,36.2,33.1,30.0,28.7,28.3,28.0,27.7,27.3,26.6,26.2,26.1,25.6,25.5,25.4,27.0,30.4,33.0,35.0,36.9,38.3,39.5,39.9,38.0,35.3,34.2,34.3,30.6,31.1,29.7,29.2,28.8,29.1,28.4,27.5,27.1,26.5,26.1,26.2,28.3,31.6,33.8,36.3,38.1,39.1,40.0,38.5,36.9,35.3,30.7,31.0,27.8,26.7,24.6,24.1,23.5,23.8,23.1,23.2,23.2,23.9,24.1,23.8,25.1,28.1,31.5,33.9,36.3,38.2,39.1,39.4,35.8,30.2,28.1,29.4,28.7,25.4,27.1,27.0,26.4],"3":[22.0,22.1,21.8,22.0,22.0,22.0,22.0,23.0,24.5,26.1,25.6,25.6,27.2,27.1,26.7,30.7,31.4,30.3,27.9,25.8,25.3,24.0,23.7,23.7,23.4,22.9,22.6,22.8,22.6,22.3,22.5,24.4,27.3,29.5,31.7,33.1,34.3,35.0,35.6,36.0,35.4,34.7,32.2,29.6,28.4,24.6,22.7,23.1,23.4,22.7,22.2,22.6,21.9,21.8,21.9,22.9,25.1,28.2,30.4,32.4,33.8,34.6,35.1,33.4,33.2,30.9,29.3,25.9,24.7,27.0,25.9,23.6,23.6,23.6,23.0,22.3,22.1,22.1,22.4,23.1,23.8,27.9,30.3,32.2,33.4,34.4,35.0,34.9,33.7,30.0,25.1,24.1,22.5,23.8,23.4,25.2,23.9,23.7,24.0,23.0,22.8,23.2,23.5,25.1,27.0,30.3,32.4,33.9,35.5,36.9,37.8,37.6,36.7,36.9,35.0,27.8,26.6,28.6,29.4,29.4,28.2,27.1,26.9,27.2,27.6,26.4,25.8,27.4,30.9,33.0,35.4,36.9,38.1,38.9,39.5,38.9,38.7,37.7,33.2,30.7,30.8,29.1,29.8,28.4,28.1,27.7,27.0,25.9,25.6,25.3,24.9,26.5,29.4,31.5,34.0,35.7,36.6,37.1,37.6,37.8,37.7,37.4,35.6,32.1,31.9,30.7,31.4,30.9,30.2,29.6,27.5,24.9,24.8,24.7,24.7,26.8,29.2,31.7,34.3,36.4,37.8,38.7,39.3,39.3,39.0,38.6,36.7,31.9,27.9,28.2,26.7,26.4,26.3,25.9,25.7,24.7,24.1,23.6,23.7,26.1,29.5,32.5,35.0,37.4,38.8,39.7,40.6,38.7,38.8,24.2,26.4,31.0,25.6,24.0,24.7,24.8],"5":[23.7,23.5,23.3,22.5,22.2,22.0,22.2,22.9,24.0,26.6,27.7,28.7,29.3,29.4,29.3,23.9,23.7,23.4,23.0,22.5,21.9,22.1,22.1,22.1,22.1,21.8,21.5,21.8,21.7,21.6,21.4,21.3,21.1,22.9,24.8,27.2,28.3,26.8,23.9,30.0,28.8,26.6,24.8,23.5,22.5,23.6,23.2,23.0,22.9,22.8,22.7,23.1,22.6,22.0,22.0,23.2,25.0,24.1,24.4,24.6,24.8,25.4,26.1,31.6,30.5,29.0,27.8,27.1,26.7,24.7,24.1,24.2,24.2,23.9,23.5,22.4,22.3,22.1,22.4,23.4,24.9,26.2,28.1,30.2,32.0,33.6,34.8,36.0,35.1,33.6,31.9,30.1,28.1,26.7,26.1,25.6,25.2,24.9,24.6,23.9,23.7,23.7,24.2,25.5,27.3,30.0,31.5,32.7,33.8,35.0,35.9,35.8,33.3,29.7,26.6,24.9,23.7,21.8,22.1,23.3,24.1,23.9,23.3,23.9,23.6,23.5,24.0,25.7,28.0,30.0,32.1,34.1,35.7,37.0,37.8,37.4,36.7,35.4,33.9,32.4,30.8,28.6,28.0,27.7,27.4,27.1,26.7,26.7,26.0,25.2,25.3,27.1,29.9,32.0,34.1,36.2,37.8,38.8,39.3,39.4,38.2,36.2,34.0,31.6,28.9,29.8,27.6,25.3,23.6,23.1,23.4,22.7,22.3,22.1,22.7,24.8,27.7,31.0,33.5,35.8,37.4,38.4,38.7,35.8,32.3,27.4,23.9,22.9,23.3,22.7,22.7,22.7,22.8,23.1,23.5,25.1,24.9,24.5,24.6,25.6,27.0,29.2,31.3,33.4,35.1,35.9,36.3,36.9,36.5,35.6,34.2,32.3,29.9,28.1,26.9,25.7]},"ncep_aigfs025":{"0":[22.7,22.5,22.4,22.5,22.7,23.1,23.6,24.2,24.8,25.5,26.3,27.3,28.3,29.3,29.9,30.1,29.6,28.7,27.5,26.2,25.0,24.1,23.4,22.8,22.4,22.1,21.9,22.1,22.5,23.3,24.3,25.3,26.4,27.4,28.4,29.6,30.8,31.8,32.5,32.6,31.9,30.6,28.9,27.2,25.5,24.4,23.6,22.9,22.5,22.2,22.1,22.3,22.8,23.6,24.7,25.8,27.0,28.0,29.1,30.3,31.6,32.7,33.3,33.4,32.6,31.1,29.3,27.3,25.5,24.3,23.5,22.9,22.5,22.4,22.4,22.7,23.2,24.1,25.2,26.3,27.5,28.6,29.7,31.0,32.2,33.3,34.1,34.3,33.8,32.8,31.4,29.9,28.5,27.5,26.7,25.9,25.3,24.9,24.7,24.9,25.5,26.6,27.9,29.3,30.6,31.8,32.8,34.0,35.1,36.0,36.4,36.4,35.5,34.0,32.1,30.2,28.4,27.1,26.2,25.5,25.0,24.7,24.7,25.0,25.6,26.7,28.0,29.4,30.8,32.0,33.2,34.5,35.8,36.9,37.5,37.6,36.8,35.4,33.5,31.5,29.7,28.4,27.5,26.7,26.2,25.8,25.7,26.0,26.6,27.7,29.0,30.5,31.9,33.1,34.3,35.6,36.9,38.0,38.7,38.8,38.0,36.6,34.8,32.8,31.0,29.7,28.7,27.8,27.1,26.6,26.4,26.5,27.0,28.0,29.2,30.5,31.8,32.8,33.7,34.7,35.7,36.4,36.8,36.6,35.6,34.0,32.0,29.9,28.0,26.7,25.8,25.1,24.3,23.9,23.8,24.1,24.8,25.9,27.4,29.0,30.5,31.8,33.1,34.5,35.9,37.1,37.7,37.8,36.9,35.2,33.1,30.8,28.8,27.3,26.3,25.5],"1":[22.8,22.4,22.2,22.3,22.6,23.3,24.1,25.1,26.0,26.9,27.8,28.8,29.8,30.7,31.3,31.4,30.8,29.7,28.3,26.8,25.5,24.5,23.8,23.3,22.9,22.7,22.6,22.8,23.2,24.0,25.0,26.0,27.0,27.8,28.6,29.5,30.4,31.0,31.4,31.3,30.5,29.1,27.4,25.7,24.1,23.0,22.3,21.7,21.4,21.3,21.3,21.6,22.1,22.9,24.0,25.1,26.3,27.4,28.6,30.1,31.6,32.9,33.8,34.0,33.3,31.8,29.9,27.9,26.1,24.8,23.9,23.3,22.9,22.6,22.6,22.8,23.3,24.1,25.1,26.2,27.3,28.4,29.5,30.9,32.2,33.4,34.2,34.5,34.0,33.0,31.6,30.0,28.6,27.6,26.8,26.1,25.6,25.2,25.0,25.2,25.7,26.5,27.6,28.8,29.9,31.0,32.0,33.2,34.4,35.4,36.1,36.2,35.5,34.2,32.6,30.8,29.2,28.1,27.3,26.6,26.1,25.8,25.7,25.9,26.3,27.1,28.1,29.2,30.4,31.4,32.5,33.7,35.0,36.1,36.8,37.0,36.4,35.2,33.6,31.9,30.4,29.2,28.3,27.4,26.7,26.2,25.9,26.0,26.4,27.3,28.4,29.6,30.9,32.0,33.2,34.6,36.0,37.2,38.0,38.2,37.5,36.2,34.4,32.5,30.8,29.5,28.6,27.8,27.2,26.8,26.6,26.8,27.3,28.3,29.4,30.7,31.9,33.0,34.0,35.1,36.2,37.0,37.4,37.3,36.3,34.6,32.4,30.2,28.2,26.8,25.8,25.1,24.7,24.5,24.5,24.8,25.4,26.5,27.8,29.2,30.6,31.8,33.0,34.4,35.8,37.0,37.6,37.6,36.6,34.7,32.4,30.0,27.8,26.3,25.3,24.7],"3":[22.5,22.1,22.0,22.1,22.4,23.0,23.8,24.7,25.7,26.6,27.6,28.9,30.3,31.5,32.3,32.6,32.1,31.0,29.6,28.1,26.6,25.6,24.8,24.1,23.5,23.1,22.9,23.0,23.4,24.1,25.0,26.0,27.0,27.9,28.8,29.9,31.1,32.0,32.6,32.7,32.0,30.8,29.3,27.6,26.0,24.9,24.0,23.2,22.6,22.2,21.9,22.0,22.4,23.1,24.0,25.1,26.2,27.2,28.3,29.6,30.9,32.1,32.8,33.0,32.3,31.0,29.4,27.6,25.9,24.8,24.0,23.4,22.9,22.7,22.6,22.8,23.2,24.0,24.9,26.0,27.1,28.1,29.1,30.4,31.7,32.8,33.5,33.8,33.3,32.2,30.8,29.3,27.9,26.9,26.1,25.5,24.9,24.6,24.5,24.7,25.3,26.3,27.5,28.8,30.1,31.2,32.2,33.3,34.4,35.3,35.8,35.8,35.0,33.7,31.9,30.1,28.5,27.3,26.5,25.9,25.5,25.3,25.3,25.5,26.0,26.8,27.8,28.9,30.0,31.1,32.2,33.6,34.9,36.1,36.9,37.1,36.5,35.2,33.5,31.7,30.1,28.9,28.0,27.2,26.6,26.1,25.9,26.0,26.4,27.1,28.1,29.2,30.3,31.4,32.5,33.8,35.2,36.4,37.2,37.4,36.8,35.6,34.0,32.3,30.8,29.6,28.7,27.8,27.1,26.6,26.3,26.4,26.9,27.7,28.9,30.1,31.3,32.4,33.4,34.6,35.8,36.8,37.3,37.3,36.4,34.9,32.9,30.8,28.9,27.6,26.7,25.9,25.4,25.1,25.0,25.2,25.7,26.6,27.7,28.9,30.1,31.2,32.3,33.6,34.9,35.9,36.5,36.5,35.5,33.7,31.5,29.2,27.1,25.7,24.8,24.2],"5":[22.2,22.0,21.9,22.1,22.5,23.2,24.0,24.9,25.9,26.8,27.7,28.9,30.1,31.1,31.8,32.0,31.5,30.5,29.2,27.8,26.5,25.5,24.8,24.1,23.6,23.3,23.1,23.2,23.6,24.3,25.2,26.1,27.1,27.9,28.7,29.6,30.6,31.3,31.7,31.6,30.8,29.4,27.6,25.8,24.2,23.1,22.4,22.0,21.7,21.6,21.7,21.8,22.0,22.3,22.8,23.4,23.9,24.5,25.1,25.9,26.7,27.5,28.0,28.2,27.9,27.3,26.5,25.6,24.8,24.2,23.7,23.3,22.9,22.6,22.6,22.8,23.3,24.1,25.2,26.3,27.4,28.5,29.6,30.9,32.2,33.4,34.2,34.4,33.9,32.7,31.2,29.6,28.1,27.0,26.1,25.4,24.8,24.3,24.1,24.3,24.8,25.8,26.9,28.2,29.5,30.6,31.6,32.8,34.0,35.0,35.5,35.6,34.9,33.5,31.8,30.0,28.3,27.1,26.2,25.5,24.9,24.6,24.5,24.6,25.0,25.8,26.9,28.0,29.2,30.2,31.3,32.5,33.8,34.8,35.5,35.7,35.1,33.8,32.2,30.5,28.9,27.8,27.0,26.3,25.7,25.4,25.3,25.5,26.1,27.0,28.3,29.6,30.9,32.1,33.3,34.6,35.9,37.1,37.8,37.9,37.2,35.8,34.1,32.2,30.4,29.1,28.0,27.1,26.3,25.7,25.4,25.4,25.8,26.7,27.9,29.1,30.4,31.5,32.6,33.9,35.2,36.2,36.9,37.0,36.2,34.8,32.9,31.0,29.2,27.9,27.0,26.2,25.7,25.3,25.3,25.5,26.1,27.1,28.4,29.8,31.2,32.5,33.8,35.3,36.7,38.0,38.8,38.9,38.1,36.6,34.7,32.5,30.6,29.1,27.9,26.8]},"icon_seamless":{"0":[24.2,23.9,23.6,23.3,22.9,22.5,22.5,23.2,24.5,26.2,27.5,28.8,29.3,29.8,30.0,31.1,30.3,29.4,29.3,28.2,27.1,25.6,25.6,24.9,23.9,23.4,23.1,22.7,22.4,22.5,22.6,24.7,26.4,28.4,30.5,32.2,33.0,33.1,30.6,28.8,27.8,26.7,26.8,26.5,25.8,22.9,22.8,22.4,22.3,22.1,21.9,21.3,21.0,21.1,21.3,22.5,24.6,26.0,28.2,29.8,30.6,32.0,32.6,33.8,33.1,32.6,32.1,30.7,29.1,26.8,25.4,24.3,24.0,23.6,23.3,22.6,22.3,21.9,21.8,23.6,26.7,29.3,31.1,32.6,33.8,34.6,34.9,34.9,34.7,34.3,33.7,32.1,31.0,27.7,26.8,26.2,25.7,25.1,24.6,23.5,23.3,23.1,23.2,25.1,28.6,31.4,33.1,34.6,35.0,35.2,35.5,34.3,34.3,33.9,32.2,30.6,29.9,26.2,25.9,25.6,25.4,25.0,24.5,24.2,23.8,23.5,23.4,25.2,28.2,30.7,32.5,34.4,35.6,36.3,36.7,36.9,36.8,36.1,35.0,32.4,30.1,28.5,27.6,26.7,25.7,24.6,23.6,22.0,22.3,22.3,22.5,25.1,28.7,31.5,33.9,36.2,36.8,37.5,37.6,37.0,36.9,36.2,34.7,32.6,30.6,27.1,26.4,25.8,25.3,24.8,24.3,23.7,23.3,23.0,22.8,24.7,29.1,31.6,33.5,35.0,36.0,36.8,37.2,36.9,36.2,35.0,33.8,31.5,28.9,27.4,26.7,26.3,24.8,24.3,24.0,23.5,23.3,23.2,23.2,25.1,28.9,30.8,33.0,35.1,36.8,37.6,38.0,38.0,37.6,36.7,35.0,32.8,31.0,29.9,27.7,26.1],"1":[23.8,23.3,22.8,22.4,22.2,22.0,22.0,23.1,25.1,27.4,29.1,29.7,30.0,29.6,29.9,29.7,28.2,28.5,27.9,27.0,26.0,25.0,24.8,24.5,24.2,23.8,23.6,23.3,23.0,23.0,23.3,24.7,26.7,28.8,30.8,32.6,33.6,34.0,33.8,30.8,31.6,31.6,30.9,30.0,28.1,27.4,26.1,25.3,24.5,23.8,23.1,23.5,23.3,22.8,22.8,24.6,28.6,29.7,32.0,33.9,35.2,36.1,36.2,34.9,34.3,33.5,31.8,28.0,27.0,26.9,26.1,25.4,24.9,24.5,24.2,23.9,23.6,23.2,23.0,24.5,26.9,29.1,31.0,32.5,33.7,34.4,34.7,33.3,33.6,33.5,32.9,31.5,29.6,29.1,28.6,27.7,26.4,25.7,25.3,25.1,24.6,24.3,24.1,25.4,29.0,31.6,33.5,35.2,36.1,36.5,35.9,36.6,35.7,35.3,34.6,33.0,31.1,28.3,27.4,26.6,25.9,25.3,24.8,24.0,23.4,22.8,22.8,25.1,29.4,32.0,33.9,35.4,36.6,37.3,37.6,36.7,36.4,35.9,34.7,32.6,30.9,29.2,28.0,27.3,26.6,25.7,25.0,23.3,22.9,22.4,21.8,23.6,29.1,32.0,33.9,36.0,37.5,38.3,38.4,38.3,38.1,37.5,36.4,34.6,32.6,31.1,30.3,29.9,28.2,27.1,26.1,23.2,22.9,22.4,22.1,24.4,30.1,32.7,34.5,36.1,37.5,38.2,38.3,37.6,37.3,36.8,35.4,32.8,30.5,29.5,28.6,27.8,26.9,25.6,24.2,22.9,22.1,21.4,21.2,23.5,29.1,32.1,34.3,36.3,38.2,39.3,39.3,38.5,38.2,37.3,35.6,33.6,31.8,30.3,29.4,28.3],"3":[22.7,22.4,22.4,22.9,22.6,22.5,22.6,23.4,24.0,25.9,25.9,26.3,27.0,26.8,26.4,27.4,27.0,26.4,26.0,25.3,24.6,24.4,23.8,23.5,23.2,23.0,22.7,23.1,22.9,22.8,22.9,24.5,26.4,27.7,29.3,30.8,31.5,31.1,28.1,26.9,27.1,27.3,26.6,25.5,24.9,25.6,25.0,24.4,24.1,23.7,23.3,23.7,23.4,23.4,22.8,24.3,26.0,27.9,29.7,31.5,33.1,33.9,33.5,29.6,29.6,27.2,26.9,26.3,25.5,25.7,25.2,24.9,24.6,24.8,24.4,24.3,24.0,23.7,23.6,25.1,27.2,29.7,31.6,33.0,33.8,33.9,33.7,34.5,35.1,34.4,31.9,29.1,27.2,29.0,26.5,25.9,25.2,24.5,23.9,23.5,23.2,22.9,22.9,25.2,27.8,29.4,31.6,33.7,34.5,35.4,35.8,32.0,28.7,28.9,29.1,28.6,27.9,28.4,27.7,27.0,26.3,25.9,25.4,25.0,24.7,24.4,24.2,25.9,29.6,31.8,33.9,35.9,37.3,37.9,38.4,37.6,37.3,36.9,35.8,33.7,31.8,29.8,28.5,27.2,25.8,24.6,23.8,23.3,23.3,23.7,24.2,25.6,30.3,32.9,35.1,37.0,37.8,38.6,39.2,38.6,38.6,37.8,36.8,35.3,33.0,29.5,28.6,27.9,27.1,26.2,25.4,25.5,24.9,24.4,23.5,24.9,30.1,32.9,35.0,36.8,38.1,38.8,39.0,37.8,37.5,36.4,34.7,32.3,30.1,30.1,29.8,29.0,28.3,27.3,26.1,24.0,23.8,23.7,23.8,25.5,30.2,32.5,34.5,35.9,37.5,38.3,38.7,38.9,38.3,37.5,36.1,34.1,30.5,29.1,28.0,27.3],"5":[24.0,23.8,23.6,23.4,23.2,22.9,23.0,23.8,24.9,24.8,25.8,26.9,27.7,28.1,28.4,28.3,27.9,27.2,26.6,26.0,25.5,24.3,23.7,23.3,22.9,22.7,22.6,22.6,22.3,22.2,22.6,24.1,26.2,28.1,29.4,30.5,31.3,31.8,31.9,31.6,30.6,29.1,27.8,26.9,26.2,24.2,23.8,23.7,23.6,23.7,23.9,24.0,24.0,23.9,24.2,25.2,26.5,28.1,29.1,29.9,30.2,29.9,29.2,28.5,28.0,27.6,27.2,26.6,26.0,25.2,24.8,24.6,24.4,24.2,24.0,23.8,23.5,23.2,23.4,24.3,25.8,27.6,29.1,30.5,31.7,32.4,32.8,32.9,32.4,31.5,30.6,29.5,28.4,29.1,28.1,27.4,26.8,26.1,25.5,25.0,24.2,23.6,23.7,25.3,27.7,31.0,32.4,33.4,34.1,34.5,34.6,34.4,33.6,32.5,31.3,30.1,28.9,27.2,26.5,25.8,25.3,24.8,24.3,24.0,23.5,23.1,23.6,25.5,28.2,30.6,32.9,35.1,36.6,37.1,36.9,36.6,36.2,35.6,34.7,33.3,31.5,29.7,28.5,27.6,26.9,26.4,25.9,25.6,24.9,24.3,24.6,26.3,28.9,31.8,33.8,35.5,36.7,37.5,37.8,37.8,37.5,36.8,35.7,33.9,31.7,28.1,27.2,26.6,26.0,25.5,25.1,24.7,24.1,23.5,23.8,25.7,28.4,31.8,33.6,35.1,36.1,36.7,37.0,36.9,36.5,35.7,34.8,33.4,31.9,28.4,27.4,26.4,25.6,25.0,24.5,24.2,23.6,23.1,23.6,25.7,28.8,31.6,33.7,35.6,36.9,37.4,37.4,37.1,36.8,36.3,35.4,33.6,31.5,29.4,28.3,27.6]},"ukmo_seamless":{"0":[24.2,24.0,23.7,23.7,23.5,23.4,23.4,24.2,25.5,26.4,27.8,28.4,26.4,25.3,27.1,28.2,26.3,27.2,26.5,25.4,25.0,24.9,24.5,24.2,24.1,24.1,23.9,23.7,23.6,23.5,23.3,24.6,25.6,26.9,29.0,30.4,31.2,32.1,32.4,31.8,31.2,29.9,28.6,26.6,25.7,24.3,24.6,24.3,24.0,23.6,23.4,23.1,23.1,22.6,23.0,23.7,25.1,26.1,28.9,30.8,31.8,32.7,32.7,32.5,32.4,31.6,30.7,27.8,27.2,26.1,25.5,25.3,24.8,24.4,24.4,24.3,24.1,23.8,23.9,25.4,27.3,29.1,30.7,32.0,32.9,33.6,33.8,34.6,34.3,33.6,32.4,29.2,28.1,26.5,26.1,26.2,25.8,25.4,24.9,24.8,24.2,23.7,23.6,25.5,27.6,30.5,32.9,34.2,34.7,35.6,34.6,34.4,34.3,34.2,33.1,30.8,28.6,27.7,27.5,26.9,26.4,25.8,25.2,25.0,24.7,24.4,24.3,26.0,28.3,30.7,32.9,34.5,35.4,34.7,36.0,35.6,35.1,34.2,32.1,28.5,27.2,24.9,25.8,25.2,24.4,24.0,24.1,23.8,23.3,22.9,23.3,25.6,28.6,31.4,33.4,35.0,35.9,36.4,36.6,36.6,36.2,34.7,32.8,30.1,28.9,27.3,26.9,26.2,25.7,25.2,24.7,24.5,24.0,23.7,23.8,25.8,28.3,31.7,34.0,35.3,35.8,35.7,35.6,35.1,34.7,34.8,33.9,31.1,29.3,28.9,27.9,27.0,25.4,25.1,24.9,24.6,24.4,24.0,24.1,25.6,28.5,31.1,33.9,35.6,35.5,36.5,36.8,36.5,35.8,35.4,33.8,29.2,27.4,26.9,26.5,26.1],"1":[24.1,23.8,23.3,22.6,22.7,22.6,22.8,24.3,26.2,27.7,29.0,26.9,25.6,27.2,27.8,28.5,28.2,27.6,27.1,26.0,25.6,25.1,24.9,24.5,24.5,24.2,24.2,23.7,23.6,23.6,23.8,25.2,27.1,28.9,30.5,31.4,31.6,31.7,31.4,32.3,31.9,31.5,30.2,27.4,26.5,26.5,26.3,25.9,25.7,25.4,25.2,24.1,23.8,23.8,23.9,25.1,26.3,29.8,31.6,32.6,33.1,32.7,32.9,32.7,32.2,31.9,30.6,28.0,27.2,26.3,26.1,25.6,25.3,24.9,24.6,24.1,23.8,23.5,23.8,25.2,27.2,29.7,31.1,32.1,33.1,33.3,32.3,33.4,33.3,33.1,32.4,29.8,28.4,27.9,27.3,26.5,25.9,25.7,25.4,24.8,24.5,24.3,24.5,26.3,28.8,30.5,32.4,33.4,33.0,33.4,33.2,34.2,32.8,32.8,31.8,29.3,28.3,27.9,27.4,26.7,26.1,25.4,24.9,24.0,23.7,23.3,23.8,26.3,29.3,31.8,34.7,36.1,36.4,36.6,36.5,36.1,34.4,34.7,32.6,28.6,26.9,25.1,23.9,25.1,25.1,24.0,23.9,24.4,23.9,23.8,24.0,26.3,29.6,31.6,34.0,35.8,36.6,36.6,37.0,36.6,35.9,35.6,34.1,31.4,28.6,27.9,27.0,26.5,26.0,25.4,24.9,25.3,25.0,24.8,25.0,27.3,30.0,31.8,33.8,35.0,35.7,35.5,35.7,35.2,35.2,34.6,33.9,30.4,29.1,28.7,27.8,26.8,26.2,25.9,25.4,24.9,24.6,24.5,24.9,27.0,29.7,32.3,34.9,36.7,37.4,37.3,38.3,37.1,36.6,35.9,33.8,29.8,28.0,26.9,26.5,26.1],"3":[23.8,23.6,23.5,23.5,23.4,23.4,23.7,24.8,26.2,27.4,27.1,26.2,25.9,26.9,28.5,29.1,27.7,25.4,23.7,23.3,23.5,24.7,24.3,24.2,24.0,23.8,23.7,23.5,23.3,23.1,23.5,24.8,26.7,27.4,28.5,29.5,30.3,31.0,31.5,31.5,30.4,28.8,27.3,26.3,25.5,24.5,24.2,24.3,24.4,24.4,24.4,24.3,24.0,23.7,23.9,25.1,26.8,29.1,30.8,32.3,33.3,33.6,33.5,33.1,32.8,32.3,31.4,29.9,28.1,26.6,26.1,25.8,25.5,25.0,24.6,24.2,23.9,23.8,24.2,25.6,27.6,30.2,31.7,33.0,33.7,33.4,32.6,31.8,31.1,30.4,29.7,28.7,27.7,27.2,26.7,26.4,26.1,25.7,25.4,25.1,24.7,24.4,24.8,26.2,28.3,30.2,31.7,32.9,33.8,34.2,34.2,34.1,34.1,33.9,33.2,31.8,30.0,27.9,27.2,26.8,26.6,26.3,26.1,26.0,25.6,25.1,25.5,27.3,29.9,32.1,33.6,34.8,35.6,36.3,36.6,36.6,36.3,35.6,34.4,32.3,29.7,27.2,26.5,26.5,26.4,26.0,25.5,25.0,24.3,23.5,23.9,26.4,30.1,32.4,33.8,34.5,35.1,36.1,36.9,37.3,36.9,36.1,34.7,32.5,29.7,26.9,25.8,25.5,25.2,24.9,24.6,24.4,23.6,22.9,23.4,26.1,30.0,33.9,35.4,36.2,36.6,37.0,37.2,37.1,36.8,36.3,35.1,32.8,29.8,27.9,26.9,26.4,26.0,25.4,25.0,24.6,24.2,23.9,24.6,27.1,30.7,32.1,34.2,36.0,37.1,37.3,36.9,36.4,35.9,35.3,34.3,32.8,31.0,27.1,25.9,25.3],"5":[23.6,23.3,23.1,22.9,22.8,22.8,23.1,23.9,24.9,27.5,28.6,29.6,30.2,30.5,30.5,30.2,29.6,28.8,27.9,27.1,26.2,24.1,23.8,23.7,23.6,23.3,23.1,22.9,22.7,22.5,22.9,24.4,26.4,27.7,29.2,30.6,31.4,31.3,30.6,29.7,28.7,27.4,26.4,25.7,25.2,25.6,24.9,24.3,23.8,23.6,23.6,23.6,23.5,23.4,23.8,25.1,26.9,28.9,30.5,31.9,33.0,33.7,34.0,33.6,31.9,29.5,27.6,26.8,26.6,26.9,26.4,26.1,25.8,25.4,25.0,24.8,24.6,24.5,24.8,25.9,27.3,29.2,30.6,31.9,32.7,33.2,33.3,32.7,30.7,28.1,26.1,25.6,25.8,26.6,26.0,25.7,25.4,25.0,24.7,24.5,24.3,24.1,24.4,25.6,27.3,30.2,31.5,32.7,33.6,34.2,34.6,34.7,34.7,34.5,33.9,32.4,30.5,28.8,28.2,27.9,27.5,27.0,26.4,26.0,25.7,25.4,25.9,27.6,30.1,30.3,32.1,33.9,35.1,35.4,35.2,34.8,34.6,34.3,33.5,31.6,29.3,27.7,26.9,26.4,26.0,25.5,25.1,24.9,24.5,24.2,24.8,27.0,30.0,32.8,34.8,36.4,37.6,38.2,38.4,38.1,37.4,36.3,34.7,32.2,29.2,28.4,27.3,26.7,26.2,25.4,24.6,24.1,23.5,23.3,24.1,26.9,30.9,33.0,34.7,36.0,37.0,38.1,38.9,39.2,38.6,37.3,35.5,32.7,29.4,27.1,26.1,25.8,25.5,24.9,24.3,23.9,23.4,23.1,24.0,27.2,31.6,35.0,36.6,37.3,37.8,38.1,38.2,38.1,37.9,37.5,36.2,33.4,29.8,28.6,27.0,25.8]},"gem_seamless":{"0":[24.3,24.4,24.1,23.8,23.5,23.2,23.1,24.4,26.1,28.0,29.5,31.2,32.4,33.2,33.7,33.6,33.1,32.6,32.0,30.5,28.4,26.3,25.1,24.7,24.3,24.0,23.9,24.1,24.5,24.8,24.4,25.9,28.5,30.6,32.5,33.5,34.4,35.3,35.8,35.9,35.7,35.2,34.5,33.0,30.8,27.0,26.7,25.8,25.1,24.8,24.3,23.8,23.5,23.3,23.3,24.6,26.7,27.3,29.5,31.0,31.8,32.7,33.8,34.1,34.3,34.1,33.4,32.3,30.8,29.4,28.4,27.5,26.6,26.0,25.6,25.0,24.7,24.3,24.1,25.5,28.0,30.4,32.1,33.5,34.5,35.4,35.9,36.0,36.0,35.3,28.8,26.1,25.2,24.6,24.3,24.3,24.1,23.8,23.6,23.3,23.2,22.6,22.6,24.3,27.5,31.4,32.8,34.2,34.9,35.1,32.6,29.1,28.2,28.1,28.6,28.2,27.0,27.6,26.8,26.2,25.8,25.4,24.9,24.4,24.0,23.6,23.6,25.3,28.1,31.1,33.1,35.0,36.2,37.1,37.8,38.4,38.6,38.3,37.5,34.3,31.4,28.8,27.6,26.6,25.9,25.8,25.6,25.3,24.9,24.4,24.2,26.1,29.7,32.8,35.3,36.7,37.4,38.0,38.4,38.5,38.2,37.8,37.3,35.4,33.2,30.7,29.7,29.0,28.3,27.4,26.7,26.1,25.7,25.5,25.5,27.1,30.1,32.6,33.6,34.6,35.7,36.1,36.8,37.4,37.2,36.8,36.4,35.0,32.7,31.2,30.2,29.1,27.2,26.6,26.1,25.6,25.3,24.9,24.7,26.6,29.8,32.8,34.9,36.5,37.8,38.4,38.8,38.8,38.6,38.1,37.2,35.3,33.0,31.2,30.0,29.3],"1":[23.6,23.4,23.4,23.2,23.0,22.9,23.0,24.2,26.0,27.3,29.2,30.7,32.0,32.7,33.4,33.0,30.9,28.2,26.9,25.7,24.8,27.2,24.4,23.7,23.3,22.4,22.2,22.1,22.3,22.7,22.9,23.5,24.5,27.9,31.2,32.7,33.7,34.7,35.2,35.3,35.2,34.6,34.0,32.7,30.6,29.1,27.7,26.7,26.1,25.4,24.9,24.7,24.3,24.1,24.1,25.8,28.6,31.9,33.7,35.2,36.2,37.1,37.4,37.5,37.2,36.7,35.9,34.1,31.3,26.3,25.7,25.1,24.6,24.4,24.2,23.9,23.9,23.5,23.5,24.6,26.5,30.8,32.6,33.8,34.8,35.6,35.9,35.1,31.7,27.1,25.7,24.8,24.2,25.9,25.6,25.2,24.8,24.4,24.1,23.6,23.3,23.0,22.9,24.9,28.2,31.4,33.1,34.2,35.2,36.0,36.1,35.8,34.7,34.2,32.5,30.6,28.5,28.9,27.9,27.1,26.4,25.7,24.9,24.1,23.3,22.6,22.3,24.0,27.0,30.3,32.9,34.7,36.0,37.1,37.6,37.7,37.7,37.5,36.7,34.2,31.9,29.5,28.4,27.5,26.6,25.8,25.0,24.4,24.0,23.7,23.5,25.9,30.7,33.2,35.8,37.6,38.8,39.5,39.9,39.7,37.9,36.6,35.9,33.9,31.6,31.0,31.3,30.6,29.8,29.3,29.3,29.1,28.6,27.4,26.9,28.5,31.1,32.3,34.6,36.1,37.0,37.9,38.4,38.7,35.2,29.6,26.8,25.9,27.6,31.1,29.8,28.9,28.2,27.3,26.8,26.5,26.1,25.6,25.3,27.0,30.5,33.9,36.1,37.4,38.5,39.0,39.3,38.6,37.4,35.2,33.9,30.1,27.6,31.2,30.0,29.3],"3":[22.9,23.0,23.0,23.0,22.9,22.6,22.9,24.2,25.5,24.7,25.8,27.4,28.7,29.9,30.4,29.9,28.9,28.7,28.6,27.5,26.2,27.4,26.6,25.9,25.2,24.7,24.2,23.8,23.6,23.5,23.6,24.9,26.8,27.7,29.1,30.2,31.0,31.8,32.3,32.7,32.6,32.2,31.5,30.1,28.7,28.2,27.3,26.5,26.1,25.4,24.8,24.5,24.4,24.1,24.1,25.4,27.6,26.6,28.2,29.7,31.0,32.2,33.3,34.0,34.1,33.8,33.2,30.8,27.9,28.3,27.4,26.4,25.8,25.2,24.6,24.0,23.4,23.2,23.2,24.4,26.9,29.4,31.5,33.3,34.8,35.8,35.1,31.1,27.9,26.3,24.9,23.9,23.6,23.0,22.7,22.6,22.5,22.8,23.3,23.4,23.4,23.2,23.2,24.7,27.0,31.7,33.4,34.8,35.9,36.8,37.2,32.6,27.8,26.0,25.5,24.5,23.9,24.3,24.2,23.8,23.6,23.5,23.3,23.3,23.3,23.1,23.2,24.9,27.5,29.0,30.9,32.6,33.8,34.7,35.4,35.5,35.2,34.7,33.9,31.8,29.5,28.8,27.4,26.3,25.4,24.6,23.9,23.3,22.7,22.5,23.1,25.5,29.5,32.7,35.1,36.6,37.7,38.3,38.6,38.6,36.9,31.4,27.2,25.6,26.0,26.1,26.1,25.9,25.7,25.3,24.9,24.6,24.4,24.2,24.2,26.1,28.8,32.0,34.2,35.9,37.1,38.0,38.6,38.8,38.7,34.4,30.1,27.7,26.5,27.1,26.7,26.3,25.9,25.4,25.2,25.1,25.0,24.6,24.2,25.9,29.3,32.8,35.0,37.0,38.2,39.2,39.7,39.8,39.6,39.2,38.6,37.1,35.2,32.0,30.1,27.8],"5":[21.0,20.8,20.9,21.0,20.9,20.8,21.0,21.7,22.7,24.4,25.7,27.1,28.4,29.6,30.7,31.3,31.5,31.3,30.7,29.5,27.9,26.1,25.5,25.2,24.9,24.5,24.1,23.8,23.6,23.4,23.4,23.3,23.4,25.4,27.3,29.4,31.2,32.4,33.3,33.8,33.7,33.1,32.2,30.8,29.1,30.1,28.2,26.0,24.3,23.7,23.7,23.6,23.3,22.9,23.2,24.4,26.1,28.1,29.5,30.7,31.6,32.1,32.4,32.4,32.3,31.9,31.3,30.3,29.0,29.8,28.1,26.3,24.9,24.2,23.8,23.6,23.3,23.0,23.2,24.3,25.8,28.8,30.4,31.8,32.9,33.8,34.5,34.9,34.9,34.7,34.0,32.6,30.7,30.0,28.9,28.1,27.4,26.8,26.4,26.0,25.3,24.6,24.9,26.8,29.6,31.5,33.4,35.0,36.1,36.9,37.2,37.3,37.2,36.7,35.5,32.7,29.1,28.0,26.7,25.7,25.1,24.7,24.6,24.4,23.8,23.0,23.3,25.4,28.6,29.2,31.2,33.0,34.5,35.6,36.2,36.6,36.7,36.5,35.6,33.6,30.9,29.1,28.0,27.3,26.7,25.9,25.2,24.7,24.2,23.9,24.6,27.0,30.3,30.7,32.7,34.3,35.6,36.5,37.1,37.4,37.6,37.5,36.7,34.5,31.6,27.7,26.1,25.1,24.4,24.1,24.1,24.0,23.7,23.3,23.6,25.2,27.5,30.1,31.9,33.5,34.9,36.0,36.7,37.0,37.0,36.7,35.6,33.2,30.1,28.2,27.6,27.1,26.7,26.2,25.9,25.5,25.0,24.5,24.8,26.7,29.5,30.9,32.7,34.3,35.6,36.6,37.3,37.6,37.5,37.0,35.8,33.5,30.6,25.2,24.1,24.1]},"meteofrance_seamless":{"0":[24.4,24.4,24.3,23.8,23.9,23.9,23.9,24.2,24.9,26.2,27.3,27.8,28.9,29.3,29.3,32.3,31.3,30.5,29.4,28.0,27.2,26.0,25.8,25.7,25.5,25.3,25.0,23.4,23.8,23.9,23.9,24.3,24.8,25.6,26.6,27.7,28.2,28.6,29.6,30.9,29.8,28.8,28.4,27.5,26.7,23.5,23.7,24.3,24.3,24.1,23.8,23.3,23.7,23.9,23.9,24.2,24.9,26.2,28.2,29.8,30.5,31.1,31.6,33.5,33.2,32.5,31.4,30.0,29.0,26.4,26.3,26.0,25.6,25.2,24.9,24.1,24.0,23.8,23.9,24.8,26.8,29.1,30.4,31.1,31.9,32.5,33.1,34.8,34.7,33.9,31.9,29.4,28.4,27.1,26.8,26.5,26.3,26.0,25.8,25.3,25.6,25.8,25.6,26.6,28.6,31.0,32.4,32.9,33.6,34.2,34.4,34.4,34.5,33.6,32.9,31.9,30.8,28.1,27.8,27.8,27.7,27.5,27.1,25.5,25.5,25.4,25.3,26.3,28.6,31.5,33.2,34.4,35.4,36.2,36.6,37.4,37.2,36.7,35.9,33.5,31.9,29.1,28.2,27.5,27.2,27.2,27.1,25.0,25.2,25.3,25.4,26.5,28.9,32.0,34.0,35.4,36.3,36.9,37.0,36.9,36.7,36.4,35.5,34.0,32.9,30.0,29.7,29.4,29.1,28.7,28.4,25.7,25.9,25.8,25.8,26.8,29.3,31.6,33.3,34.0,34.4,35.3,35.4,36.8,36.3,35.6,34.9,33.6,32.1,31.2,30.6,30.1,27.7,27.5,27.3,27.5,27.6,27.4,27.3,27.9,29.9,32.1,34.0,35.8,37.4,38.5,39.0,39.2,39.1,38.5,37.4,35.6,34.4,33.5,32.7,31.7],"1":[24.8,24.6,24.3,24.5,24.3,24.1,24.0,24.6,26.0,26.5,27.2,28.4,29.3,29.5,29.3,30.2,30.0,29.2,27.0,26.5,26.1,26.8,26.5,26.3,26.0,25.8,25.7,25.3,25.1,24.9,24.7,25.4,26.6,27.5,28.7,30.1,30.8,31.1,31.4,31.4,31.4,31.2,30.8,29.3,28.1,27.3,26.6,26.2,25.8,25.3,24.9,25.0,24.6,24.3,24.2,25.1,27.2,28.9,30.5,31.8,32.9,33.4,33.4,31.5,31.5,31.4,30.8,29.7,28.8,26.8,26.2,25.8,25.5,25.1,24.7,24.8,24.6,24.4,24.4,25.3,27.2,28.6,30.0,31.3,31.8,31.9,32.2,33.9,33.6,33.2,32.5,31.0,29.7,29.1,28.5,28.0,27.4,27.0,26.6,26.2,26.0,25.7,25.6,26.6,28.7,31.0,32.6,33.5,34.4,35.1,35.1,35.2,35.5,34.5,33.4,32.3,31.3,29.7,29.2,28.8,28.3,27.8,27.3,27.0,26.7,26.4,26.3,27.3,29.3,31.4,33.3,35.0,36.4,37.2,37.6,37.6,37.6,37.4,36.7,34.4,32.6,31.0,30.3,29.8,29.4,29.1,28.6,27.5,27.0,26.5,26.2,27.1,29.7,32.6,34.6,36.4,37.5,38.2,38.6,38.1,37.8,37.6,36.8,34.9,33.7,32.8,32.1,31.5,31.3,31.5,31.5,28.9,28.6,28.2,27.9,28.8,30.5,33.6,35.3,36.4,36.9,37.4,38.1,37.1,37.0,36.1,35.0,34.1,33.3,32.2,31.6,31.3,30.8,30.1,29.5,28.3,27.8,27.4,27.1,28.0,30.8,33.1,35.4,37.0,38.1,38.8,39.1,39.0,39.1,38.6,37.4,35.9,34.5,33.5,32.7,31.7],"3":[24.7,24.5,24.3,24.9,24.7,24.4,24.5,24.9,25.6,25.3,26.2,27.3,28.2,28.7,28.9,28.5,28.2,27.9,27.5,26.9,26.3,25.9,25.6,25.5,25.3,25.1,24.9,25.0,24.8,24.6,24.8,25.8,27.2,29.2,30.2,31.1,31.9,32.7,33.4,30.5,30.1,29.3,28.5,27.8,27.1,27.8,27.3,27.0,26.8,26.5,26.2,24.6,24.2,23.8,24.1,25.5,27.5,29.6,31.1,32.3,33.0,32.7,31.9,31.8,31.5,31.2,30.6,29.7,28.6,27.8,27.4,27.2,27.0,26.7,26.4,26.1,25.7,25.4,25.6,26.8,28.6,30.3,31.5,32.4,33.1,33.4,33.5,34.7,34.3,33.7,33.0,32.0,31.0,29.6,28.9,28.4,28.0,27.6,27.3,27.3,26.8,26.3,26.4,27.5,29.3,30.6,32.0,33.2,34.2,35.1,35.7,36.0,35.9,35.4,34.7,33.6,32.3,31.0,30.3,29.9,29.5,29.1,28.7,28.0,27.6,27.2,27.5,28.6,30.2,32.5,34.1,35.6,36.8,37.6,37.9,37.2,37.2,36.9,36.2,35.0,33.5,32.2,31.6,31.2,30.8,30.5,30.2,30.9,30.3,29.7,29.6,30.6,32.2,33.2,34.9,36.8,38.1,38.6,38.7,39.1,39.0,38.5,37.7,36.3,34.6,32.5,31.7,31.2,30.9,30.6,30.4,30.2,29.7,29.2,29.3,30.3,31.9,32.9,34.0,34.9,35.7,36.5,37.2,38.6,38.2,37.6,36.6,35.1,33.2,34.0,33.2,32.6,32.2,31.8,31.6,30.1,29.5,29.0,29.1,30.3,32.2,34.1,35.6,37.1,38.2,39.0,39.5,39.5,38.1,36.1,34.3,33.3,32.6,33.8,32.9,32.3]},"cma_grapes_global":{"0":[26.0,25.9,25.9,25.8,25.7,25.5,25.6,25.8,26.3,27.1,28.8,30.9,32.6,33.5,33.9,33.8,33.1,31.9,30.6,29.3,28.0,26.9,26.2,25.8,25.5,25.3,25.1,25.1,24.9,24.8,25.1,26.1,27.5,29.0,30.7,32.4,33.7,34.5,35.0,34.8,33.8,32.2,30.7,29.5,28.3,27.2,26.3,25.5,24.8,24.3,23.9,23.7,23.9,24.2,24.8,25.4,26.2,27.3,29.1,31.3,32.6,32.6,31.7,30.9,30.5,30.2,29.7,28.9,28.0,27.3,26.8,26.6,26.3,25.8,25.4,25.2,25.2,25.5,26.0,27.0,28.2,29.4,30.7,32.1,33.3,34.3,35.2,35.6,35.4,34.9,33.8,32.0,29.8,28.1,27.5,27.4,27.3,27.1,26.8,26.7,26.6,26.7,27.2,28.2,29.6,31.0,32.4,33.9,35.0,35.6,35.9,35.5,34.0,31.9,30.0,28.9,28.1,27.5,27.3,27.3,27.3,27.2,27.0,26.9,26.7,26.4,26.7,27.9,29.6,31.2,32.8,34.3,35.5,36.5,37.1,37.2,36.3,34.8,33.2,31.4,29.4,27.9,27.4,27.3,27.2,27.0,26.7,26.5,26.2,26.0,26.3,27.6,29.5,31.4,33.2,35.0,36.3,37.1,37.4,37.2,36.6,35.5,34.2,32.4,30.3,28.6,27.7,27.2,26.9,26.7,26.7,26.7,26.5,26.5,26.9,28.3,30.3,32.1,33.6,34.9,35.9,36.7,37.2,37.1,36.3,34.8,33.4,32.0,30.6,29.4,28.6,27.9,27.3,26.9,26.6,26.3,25.8,25.3,25.4,26.4,28.0,29.9,32.2,34.7,36.6,37.5,37.8,37.6,36.9,35.8,34.5,33.2,31.8,30.5,29.5,28.7],"1":[26.5,26.2,25.9,25.6,25.2,24.8,25.0,26.2,28.0,29.6,30.7,31.5,32.4,33.6,34.7,34.6,32.1,28.3,25.6,25.1,25.7,26.2,26.1,25.8,25.6,25.4,25.3,25.2,24.9,24.6,24.8,26.1,28.0,29.9,31.8,33.6,35.0,35.9,36.3,36.2,35.4,34.0,32.6,31.3,29.9,28.8,28.2,27.9,27.7,27.5,27.3,27.2,27.0,26.9,26.9,26.9,27.0,27.6,29.0,30.9,32.5,33.8,34.8,35.4,35.1,34.4,33.4,32.1,30.5,29.3,28.7,28.4,28.1,27.7,27.3,27.0,26.8,26.6,26.9,28.1,29.7,31.3,32.8,34.2,35.2,35.7,35.8,35.7,35.5,35.1,34.5,33.3,31.7,30.5,29.8,29.5,29.1,28.7,28.3,27.9,27.3,26.8,26.9,27.7,29.1,30.7,32.4,34.3,35.7,36.4,36.7,36.6,35.9,34.7,33.3,31.5,29.5,28.0,27.5,27.5,27.5,27.2,27.0,26.7,26.3,26.0,26.2,27.3,29.0,30.8,32.6,34.6,36.0,36.7,36.9,36.7,36.0,34.8,33.7,32.6,31.4,30.5,29.8,29.3,28.8,28.3,27.9,27.5,27.1,26.7,26.9,27.9,29.5,31.2,33.1,35.0,36.5,37.3,37.6,37.5,36.8,35.6,34.4,33.2,32.0,31.0,30.2,29.6,29.1,28.7,28.3,28.0,27.5,27.0,27.1,28.2,29.9,31.7,33.6,35.5,37.0,37.7,37.9,37.7,36.9,35.8,34.5,33.1,31.6,30.4,29.7,29.3,28.8,28.3,27.7,27.1,26.4,25.7,25.8,27.2,29.4,31.6,33.6,35.5,36.8,37.2,36.9,36.3,35.1,33.6,32.4,31.6,31.1,30.5,29.7,28.8],"3":[25.4,25.0,24.6,24.3,24.1,23.9,24.1,24.7,25.6,26.8,28.5,30.4,31.7,32.0,31.5,30.7,29.2,27.4,26.2,26.6,27.7,28.2,27.4,26.1,25.2,25.1,25.5,25.8,25.7,25.6,25.9,26.7,27.9,29.2,31.2,33.3,34.3,33.1,30.7,28.9,28.6,28.8,28.7,27.4,25.6,24.4,24.5,25.2,25.7,25.8,25.8,25.7,25.3,24.9,24.8,25.2,25.9,27.1,28.9,31.2,33.1,34.5,35.4,35.9,35.6,34.7,33.7,32.5,31.2,30.1,29.6,29.3,28.8,27.6,26.1,25.0,24.7,24.7,25.2,26.0,27.2,28.7,30.6,32.7,34.5,35.6,36.4,36.8,36.9,36.5,35.3,32.4,28.6,26.0,25.5,26.2,26.7,26.6,26.3,26.1,25.8,25.5,25.7,26.8,28.4,30.2,32.1,34.2,35.7,36.4,36.6,36.4,35.9,35.0,34.0,32.8,31.4,30.2,29.6,29.2,28.9,28.5,28.1,27.7,27.2,26.6,26.5,27.3,28.5,30.0,32.0,34.2,35.9,36.7,36.9,36.6,35.7,34.3,32.9,31.7,30.4,29.4,28.8,28.4,28.1,27.9,27.8,27.5,26.9,26.1,26.1,27.4,29.3,31.2,32.9,34.5,35.7,36.4,36.8,36.7,36.2,35.3,34.3,33.2,31.9,30.8,30.1,29.5,28.9,28.2,27.6,27.1,26.7,26.5,26.7,27.6,28.9,30.4,32.2,34.2,35.8,36.6,36.9,36.8,36.1,34.9,33.7,32.5,31.3,30.3,29.4,28.7,28.1,27.4,26.8,26.2,25.6,25.0,25.1,26.1,27.7,29.5,31.7,34.0,35.8,36.7,37.1,37.0,36.6,35.9,34.9,33.6,32.0,30.7,29.8,29.1]}},"em":"26/12, 8h"};
+
+/* ---------- configuração ---------- */
+const EST={lat:-21.0857,lon:-49.9204,alt:408}, FUSO=-3, LEADS=[0,1,2,3,4,5,6,7], WN3='google_weathernext3_ensemble_mean';
+const MODELOS=[
+ {id:WN3,n:'WeatherNext 3',s:'Google, IA'},
+ {id:'ecmwf_ifs',n:'IFS',s:'ECMWF'},{id:'ecmwf_aifs025_single',n:'AIFS',s:'ECMWF, IA'},
+ {id:'gfs_seamless',n:'GFS',s:'NOAA'},{id:'ncep_aigfs025',n:'AIGFS',s:'NOAA, IA'},
+ {id:'icon_seamless',n:'ICON',s:'DWD, Alemanha'},{id:'ukmo_seamless',n:'UKMO',s:'Met Office'},
+ {id:'gem_seamless',n:'GEM',s:'Canadá'},{id:'meteofrance_seamless',n:'ARPEGE',s:'Météo-France'},
+ {id:'jma_seamless',n:'GSM',s:'JMA, Japão'},{id:'cma_grapes_global',n:'GRAPES',s:'CMA, China'}];
+const REF={media:{id:'media',n:'Média dos modelos',s:'consenso',ref:1},pers:{id:'pers',n:'Persistência',s:'repete o medido',ref:1}};
+/* leitura guardada: 0 T, 1 Tmáx, 2 Tmín, 3 UR, 4 orvalho, 5 pressão, 6 vento, 7 direção, 8 rajada (m/s), 9 radiação (kJ/m²), 10 chuva */
+const VARS={
+ t:{n:'Temperatura',a:'a temperatura',api:'temperature_2m',c:0,un:'°C',tol:2,esc:6,d:1},
+ tmax:{n:'Máxima do dia',a:'a máxima do dia',api:'temperature_2m',c:1,dia:'max',un:'°C',tol:2,esc:5,d:1},
+ tmin:{n:'Mínima do dia',a:'a mínima do dia',api:'temperature_2m',c:2,dia:'min',un:'°C',tol:2,esc:5,d:1},
+ td:{n:'Ponto de orvalho',a:'o ponto de orvalho',api:'dew_point_2m',c:4,un:'°C',tol:2,esc:6,d:1},
+ ur:{n:'Umidade relativa',a:'a umidade',api:'relative_humidity_2m',c:3,un:'%',tol:10,esc:30,d:0,lim:[0,100]},
+ v:{n:'Vento médio',a:'o vento',api:'wind_speed_10m',c:6,k:3.6,un:'km/h',tol:5,esc:15,d:1,lim:[0]},
+ raj:{n:'Rajada horária',a:'a rajada',api:'wind_gusts_10m',c:8,k:3.6,un:'km/h',tol:10,esc:30,d:1,lim:[0]},
+ rajd:{n:'Rajada máxima do dia',a:'a rajada máxima do dia',api:'wind_gusts_10m',c:8,k:3.6,dia:'max',un:'km/h',tol:10,esc:30,d:1,lim:[0]},
+ p:{n:'Pressão na estação',a:'a pressão',api:'surface_pressure',c:5,un:'hPa',tol:1,esc:4,d:1},
+ ch:{n:'Chuva do dia',a:'a chuva do dia',api:'precipitation',c:10,dia:'soma',un:'mm',tol:5,esc:20,d:1,lim:[0],chuva:1},
+ rad:{n:'Radiação solar',a:'a radiação',api:'shortwave_radiation',c:9,k:1/3.6,un:'W/m²',tol:100,esc:400,d:0,lim:[0]}};
+
+/* ---------- utilidades ---------- */
+const $=i=>document.getElementById(i), ok=x=>x!=null&&Number.isFinite(x);
+const cria=(t,p={},...f)=>{const e=document.createElement(t);for(const k in p)k in e?e[k]=p[k]:e.setAttribute(k,p[k]);e.append(...f);return e};
+const NS='http://www.w3.org/2000/svg', sv=(t,p={},txt)=>{const e=document.createElementNS(NS,t);for(const k in p)e.setAttribute(k,p[k]);if(txt!=null)e.textContent=txt;return e};
+const fm=(x,d=1)=>ok(x)?x.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d}).replace('-','−'):'–';
+const fs=(x,d=1)=>ok(x)?(+x.toFixed(d)>0?'+':'')+fm(+x.toFixed(d)||0,d):'–';
+const med=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:NaN;
+const diaDe=h=>Math.floor((h+FUSO)/24), hIni=d=>d*24-FUSO, hLoc=h=>((h+FUSO)%24+24)%24;
+const iso=d=>new Date(d*864e5).toISOString().slice(0,10), deIso=s=>Math.round(Date.parse(s+'T00:00Z')/864e5);
+const MES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'], SEM=['dom','seg','ter','qua','qui','sex','sáb'];
+const pt=d=>{const x=new Date(d*864e5);return{d:x.getUTCDate(),m:x.getUTCMonth(),a:x.getUTCFullYear(),s:SEM[x.getUTCDay()]}};
+const curta=d=>{const p=pt(d);return `${p.s} ${p.d}/${p.m+1}`};
+const intervalo=(a,b)=>{const x=pt(a),y=pt(b);return x.m===y.m&&x.a===y.a?(a===b?`${x.d} de ${MES[x.m]} de ${x.a}`:`${x.d} a ${y.d} de ${MES[x.m]} de ${x.a}`):`${x.d} de ${MES[x.m]}${x.a!==y.a?' de '+x.a:''} a ${y.d} de ${MES[y.m]} de ${y.a}`};
+const hojeH=()=>Math.floor(Date.now()/36e5);
+
+/* ---------- guarda local ---------- */
+const mem={};
+const base=new Promise(r=>{try{const q=indexedDB.open('a735',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch{r(null)}});
+const ler=async k=>{const b=await base;if(!b)return mem[k];return new Promise(r=>{try{const q=b.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r()}catch{r()}})};
+const gravar=async(k,v)=>{mem[k]=v;const b=await base;if(b)try{b.transaction('kv','readwrite').objectStore('kv').put(v,k)}catch{}};
+let pref={v:'t',lead:0,preset:'15',sel:null,ord:'mae'};
+try{Object.assign(pref,JSON.parse(localStorage.getItem('a735.pref')||'{}'))}catch{}
+if(!VARS[pref.v])pref.v='t';
+if(pref.ver!==2)Object.assign(pref,{ver:2,lead:0,sel:null});
+if(pref.preset==='0')pref.preset='15';   /* datas escolhidas valem só para a visita */
+const salvaPref=()=>{try{localStorage.setItem('a735.pref',JSON.stringify(pref))}catch{}};
+
+/* ---------- observações ---------- */
+const obs=new Map();
+const juntar=(h,r)=>{const v=obs.get(h);obs.set(h,v?r.map((x,i)=>x??v[i]??null):r)};
+if(AMOSTRA)AMOSTRA.obs.forEach((r,i)=>obs.set(AMOSTRA.t0+i,[...r,null,null]));
+const guardaObs=()=>gravar('obs',[...obs]);
+const vObs=(h,c)=>{const r=obs.get(h),x=r?.[c.c]??(c.dia&&c.c<3?r?.[0]:null);return ok(x)?x*(c.k||1):null};
+const junta=(xs,modo)=>modo==='max'?Math.max(...xs):modo==='min'?Math.min(...xs):xs.reduce((s,x)=>s+x,0);
+const diaObs=(d,c)=>{const xs=[];for(let h=hIni(d)+1;h<=hIni(d)+24;h++){const x=vObs(h,c);if(ok(x))xs.push(x)}return xs.length>=20?junta(xs,c.dia):null};
+const pontas=()=>{let a=1e9,b=-1e9;for(const h of obs.keys()){if(h<a)a=h;if(h>b)b=h}return[a,b]};
+
+const semAcento=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
+const numero=s=>{s=(s??'').replace(/"/g,'').trim().replace(',','.');if(!s||/null|nan/i.test(s))return null;const x=+s;return Number.isFinite(x)&&x>-9000?x:null};
+function coluna(h){
+ h=semAcento(h.replace(/"/g,''));const ext=/MAX/.test(h)?1:/MIN/.test(h)?2:0;
+ if(/^\s*DATA/.test(h))return'data';if(/^\s*HORA/.test(h))return'hora';
+ if(/PRECIP|CHUVA/.test(h))return 10;if(/RADIA/.test(h))return 9;
+ if(/RAJ/.test(h))return 8;if(/VENTO/.test(h))return/DIR/.test(h)?7:6;
+ if(/ORVALHO/.test(h))return ext?-1:4;if(/PRESS/.test(h))return ext||/MAR/.test(h)?-1:5;
+ if(/UMI/.test(h))return ext?-1:3;if(/TEMP/.test(h)&&!/CPU|BATER/.test(h))return ext;return-1}
+const TABELA=['data','hora',0,1,2,3,-1,-1,4,-1,-1,5,-1,-1,6,7,8,9,10];
+function lerINMET(txt){
+ const ls=txt.replace(/^\ufeff/,'').split(/\r?\n/).filter(l=>l.trim());
+ const est=/COD(?:IGO|\.)?[^;:\n]*[;:]+\s*"?([A-Z]\d{3})/i.exec(semAcento(ls.slice(0,12).join('\n')))?.[1];
+ if(est&&est!=='A735')throw Error(`Este arquivo é da estação ${est}. O site espera a A735.`);
+ const sep=ls.some(l=>l.includes(';'))?';':ls.some(l=>l.includes('\t'))?'\t':',';
+ let cols=null,n=0,a=1e9,b=-1e9;const tem=new Set;
+ for(const l of ls){
+  const f=l.split(sep).map(x=>x.replace(/"/g,'').trim());
+  const m=/^(\d{4})[-/](\d{2})[-/](\d{2})/.exec(f[0])||/^(\d{2})\/(\d{2})\/(\d{4})/.exec(f[0]);
+  if(!m){const c=f.map(coluna);if(c.includes('data')&&c.includes('hora')&&c.includes(0)&&c.length>4)cols=c.filter(x=>x===0).length===1?c:null;continue}
+  const mapa=cols&&Math.abs(cols.length-f.length)<2?cols:TABELA, dt=m[1].length===4?Date.UTC(m[1],m[2]-1,m[3]):Date.UTC(m[3],m[2]-1,m[1]);
+  const hs=f[mapa.indexOf('hora')]||'', hn=/:/.test(hs)?parseInt(hs):(x=>x>=100?Math.floor(x/100):x)(parseInt(hs.replace(/\D/g,'')||'0'));
+  const h=dt/36e5+hn, r=Array(11).fill(null);
+  mapa.forEach((c,i)=>{if(typeof c==='number'&&c>=0){const x=numero(f[i]);if(x!=null){r[c]=x;tem.add(c)}}});
+  if(r.every(x=>x==null))continue;
+  juntar(h,r);n++;a=Math.min(a,h);b=Math.max(b,h)}
+ if(!n)throw Error('Não encontrei leituras nesse conteúdo. Confira se é o CSV da tabela da estação.');
+ const falta=[[0,'temperatura'],[8,'rajada'],[10,'chuva'],[9,'radiação']].filter(([i])=>!tem.has(i)).map(x=>x[1]);
+ return{n,a,b,falta}}
+const decodifica=async f=>{const b=await f.arrayBuffer();try{return new TextDecoder('utf-8',{fatal:true}).decode(b)}catch{return new TextDecoder('windows-1252').decode(b)}};
+
+/* ---------- previsões ---------- */
+const blocos={};   /* por variável da API: {a,b,t0,vivo,quando,d:{modelo:{lead:[...]}}} */
+if(AMOSTRA)blocos.temperature_2m={a:diaDe(AMOSTRA.f0),b:diaDe(AMOSTRA.f0+AMOSTRA.prev.ecmwf_ifs[0].length-1),t0:AMOSTRA.f0,vivo:false,d:AMOSTRA.prev};
+const url=(api,a,b,ms)=>`https://previous-runs-api.open-meteo.com/v1/forecast?latitude=${EST.lat}&longitude=${EST.lon}&elevation=${EST.alt}&hourly=${LEADS.map(l=>l?`${api}_previous_day${l}`:api).join(',')}&models=${ms.join(',')}&timezone=America%2FSao_Paulo&timeformat=unixtime&start_date=${iso(a)}&end_date=${iso(b)}`;
+function lerOM(j,api,unico,bl){
+ if(j.error)throw Error(j.reason||'O Open-Meteo recusou a consulta.');
+ const H=j.hourly;if(!H?.time)throw Error('Essa resposta não tem dados horários.');
+ const hs=H.time.map(t=>typeof t==='number'?t/3600:Date.parse(t+'Z')/36e5-(j.utc_offset_seconds||0)/3600);let n=0;
+ for(const k in H){if(k!==api&&!k.startsWith(api+'_'))continue;
+  const m=/^(?:_previous_day(\d))?(?:_(.+))?$/.exec(k.slice(api.length)),lead=m[1]||0,id=m[2]||unico;if(!MODELOS.some(x=>x.id===id)||!H[k].some(ok))continue;
+  const v=((bl.d[id]??={})[lead]??=[]);hs.forEach((h,i)=>{v[h-bl.t0]=H[k][i]});n++}
+ return n}
+/* O Open-Meteo guarda só a rodada mais recente do WeatherNext 3. Cada visita salva a previsão
+   dos próximos 8 dias; a antecedência N usa a visita mais nova feita pelo menos N×24 h antes. */
+let fotos=[];const APIS_WN3=['temperature_2m','dew_point_2m','relative_humidity_2m','wind_speed_10m','surface_pressure','shortwave_radiation','precipitation'];
+async function fotografar(){
+ const h=hojeH();if(srv||fotografar.on||fotos.length&&h-fotos.at(-1).h<6)return;fotografar.on=1;
+ try{const d=diaDe(h),j=await(await fetch(`https://previous-runs-api.open-meteo.com/v1/forecast?latitude=${EST.lat}&longitude=${EST.lon}&elevation=${EST.alt}&hourly=${APIS_WN3.join(',')}&models=${WN3}&timezone=America%2FSao_Paulo&timeformat=unixtime&start_date=${iso(d)}&end_date=${iso(d+8)}`)).json();
+  if(!j.hourly?.temperature_2m?.some(ok))return;
+  fotos.push({h,t0:j.hourly.time[0]/3600,v:Object.fromEntries(APIS_WN3.map(a=>[a,j.hourly[a]]))});fotos=fotos.slice(-1200);await gravar('wn3',fotos);memoWN3={}}catch{}finally{fotografar.on=0}}
+let memoWN3={};
+function daFoto(api,lead,t0,n){return memoWN3[[api,lead,t0,n]]??=(()=>{const r=[];let tem=0;for(let i=0;i<n;i++){const t=t0+i;for(let k=fotos.length-1;k>=0;k--){const f=fotos[k],q=t-f.h;if(q<24*lead)continue;if(q>=24*lead+24)break;const x=f.v[api]?.[t-f.t0];if(ok(x)){r[i]=x;tem=1}break}}return tem?r:null})()}
+let vez=0, bloqueado=false;
+/* Hospedado no GitHub Pages, o site lê o que o robô coletou: dados/indice.json, obs.json e m/<variável>/<mês>.json */
+let srv=null, mesesSrv={};
+async function sincroniza(){
+ if(!location.protocol.startsWith('http'))return false;
+ try{const r=await fetch('dados/indice.json',{cache:'no-cache'});if(!r.ok)return false;const j=await r.json();if(!j.a735||srv?.v===j.v)return false;
+  const o=await(await fetch('dados/obs.json?v='+j.v)).json();for(const[h,...r]of o)juntar(h,r);
+  srv={...j,de:deIso(j.de),ate:deIso(j.ate)};mesesSrv={};for(const k in blocos)if(blocos[k].srv)delete blocos[k];return true}catch{return false}}
+const pegaMes=(api,ym)=>mesesSrv[api+ym]??=fetch(`dados/m/${api}/${ym}.json?v=${srv.v}`).then(r=>r.ok?r.json():null).catch(()=>null);
+async function mesclaSrv(bl,api,so){
+ const ms=new Set,fim=(bl.b-bl.a+2)*24;for(let d=bl.a;d<=bl.b+1;d++)ms.add(iso(d).slice(0,7));
+ for(const M of await Promise.all([...ms].map(m=>pegaMes(api,m))))if(M)for(const id in M.d)if(!so||so===id)for(const l in M.d[id]){const v=bl.d[id]?.[l]||[];let tem=0;M.d[id][l].forEach((x,i)=>{const k=M.t0+i-bl.t0;if(k>=0&&k<fim&&ok(x)){tem=1;if(!ok(v[k]))v[k]=x}});if(tem)(bl.d[id]??={})[l]=v}
+ return Object.keys(bl.d).length>0}
+/* o que toca os últimos dias vence em 3 horas; se o robô passar 9 horas sem rodar, o site consulta direto */
+const vencido=bl=>!bl.srv&&Date.now()-bl.quando>108e5&&bl.b>=diaDe(bl.quando/36e5)-1, srvVelho=()=>Date.now()-srv.geradoEm>324e5&&!srv.usar;
+async function buscar(forcar){
+ const c=VARS[pref.v],[a,b]=per,bl=blocos[c.api];
+ if(!forcar&&bl&&bl.vivo&&bl.a<=a&&bl.b>=b&&!vencido(bl)&&!(bl.srv&&srvVelho()))return;
+ if(srv&&!forcar&&a>=srv.de&&b<=srv.ate&&!srvVelho()){const eu=++vez,s={a,b,t0:hIni(a),vivo:true,srv:true,quando:srv.geradoEm,d:{}},tem=await mesclaSrv(s,c.api);if(eu!==vez)return;
+  if(tem){blocos[c.api]=s;erro='';$('prog').hidden=true;$('atualizar').disabled=false;return desenhar()}}
+ if(!forcar&&bloqueado)return;
+ const eu=++vez,novo={a,b,t0:hIni(a),vivo:true,quando:Date.now(),d:{}};let feitos=0,semRede=0,limite=0,outro='';
+ $('prog').hidden=false;$('prog').max=MODELOS.length;$('prog').value=0;$('atualizar').disabled=true;mostraEstado(`Buscando previsões: 0 de ${MODELOS.length} modelos`);if(!R0?.L.length)desenhar();
+ const fila=[...MODELOS];
+ const operario=async()=>{while(fila.length&&eu===vez&&!(semRede&&!feitos)){const m=fila.shift();
+  try{const r=await fetch(url(c.api,a,b+1,[m.id]));if(r.status===429){limite++;continue}lerOM(await r.json(),c.api,m.id,novo);feitos++}
+  catch(e){e instanceof TypeError?semRede++:outro=e.message}
+  if(eu===vez){$('prog').value=feitos;mostraEstado(`Buscando previsões: ${feitos} de ${MODELOS.length} modelos`)}}};
+ await Promise.all([operario(),operario(),operario()]);
+ if(srv&&feitos)await mesclaSrv(novo,c.api,WN3);
+ if(eu!==vez)return;
+ $('prog').hidden=true;$('atualizar').disabled=false;bloqueado=!feitos&&semRede>0;
+ if(bloqueado&&srv&&!srv.usar&&!forcar){srv.usar=1;return buscar()}
+ if(feitos&&bl?.vivo)for(const id in bl.d)if(!novo.d[id])for(const l in bl.d[id]){const v=[];bl.d[id][l].forEach((x,i)=>{const k=i+bl.t0-novo.t0;if(k>=0)v[k]=x});(novo.d[id]??={})[l]=v}
+ if(bloqueado&&cauda&&!(bl?.vivo&&bl.b>=b)){cauda=false;ajustaPeriodo()}
+ if(Object.keys(novo.d).length){blocos[c.api]=novo;gravar('fc2:'+c.api,novo);erro=''}
+ else erro=limite?'O Open-Meteo pediu uma pausa por excesso de consultas. Tente de novo em um minuto.':semRede?'rede':outro||'O Open-Meteo não tem previsões arquivadas para esse período.';
+ desenhar();if(feitos)fotografar()}
+let rodada=null;
+async function rodadaWN3(){if(bloqueado)return;try{const j=await(await fetch('https://previous-runs-api.open-meteo.com/data/google_weathernext3_station_ensemble_mean/static/meta.json')).json();if(ok(j.last_run_initialisation_time)){rodada=j.last_run_initialisation_time/3600;if($('prog').hidden)estado()}}catch{}}
+let erro='';
+const mostraEstado=t=>$('estado').textContent=t;
+
+/* ---------- contas ---------- */
+const fimAmostra=blocos.temperature_2m?.b??0;
+let per=[0,0], cauda=false;   /* cauda: mostrar previsão até hoje, mesmo sem medição */
+function ajustaPeriodo(){
+ const[a,b]=pontas(),db=diaDe(b),da=Math.min(db,diaDe(a+23));
+ const hoje=diaDe(hojeH());
+ if(pref.preset!=='0')per=[Math.max(da,db-(+pref.preset)+1),Math.max(db,Math.min(hoje,cauda?db+60:fimAmostra))];
+ else per=[deIso(pref.de||iso(da)),deIso(pref.ate||iso(db))];
+ if(!(per[0]<=per[1]))per=[per[1],per[0]];
+ if(per[1]-per[0]>365)per[0]=per[1]-365;
+ $('de').value=iso(per[0]);$('ate').value=iso(per[1]);$('preset').value=pref.preset}
+function eixos(c){const E=[],O=[];
+ if(c.dia)for(let d=per[0];d<=per[1];d++){E.push(d);O.push(diaObs(d,c))}
+ else for(let h=hIni(per[0]);h<=hIni(per[1])+23;h++){E.push(h);O.push(vObs(h,c))}
+ return{E,O}}
+function serie(c,id,lead,E){const bl=blocos[c.api],v=bl?.d[id]?.[lead]||(bl&&id===WN3&&lead?daFoto(c.api,lead,bl.t0,(bl.b-bl.a+2)*24):null);if(!v)return null;
+ if(!c.dia)return E.map(h=>v[h-bl.t0]??null);
+ const s=c.dia==='soma'?1:0;return E.map(d=>{const xs=[];for(let h=hIni(d)+s;h<hIni(d)+24+s;h++){const x=v[h-bl.t0];if(ok(x))xs.push(x)}return xs.length>=22?junta(xs,c.dia):null})}
+const persist=(c,l0,E,lead=Math.max(1,l0))=>E.map(e=>c.dia?diaObs(e-lead,c):vObs(e-24*lead,c));
+function medidas(P,O,R,idx,c){
+ const n=idx.length;if(!n)return null;let sa=0,sq=0,sb=0,hit=0,pior=0,sp=0,so=0,A=0,F=0,X=0;
+ for(const i of idx){const e=P[i]-O[i];sa+=Math.abs(e);sq+=e*e;sb+=e;if(Math.abs(e)<=c.tol)hit++;if(Math.abs(e)>Math.abs(pior))pior=e;sp+=P[i];so+=O[i];if(c.chuva){const p=P[i]>=1,o=O[i]>=1;if(p&&o)A++;else if(o)F++;else if(p)X++}}
+ let xy=0,xx=0,yy=0;for(const i of idx){const x=P[i]-sp/n,y=O[i]-so/n;xy+=x*y;xx+=x*x;yy+=y*y}
+ const ir=idx.filter(i=>ok(R[i])),mr=med(ir.map(i=>Math.abs(R[i]-O[i]))),mm=med(ir.map(i=>Math.abs(P[i]-O[i])));
+ return{n,mae:sa/n,rmse:Math.sqrt(sq/n),vies:sb/n,r:n>2&&xx&&yy?xy/Math.sqrt(xx*yy):NaN,hit:hit/n*100,pior,ganho:ir.length>=(c.dia?3:24)&&mr?(1-mm/mr)*100:NaN,pod:A+F?A/(A+F)*100:NaN,far:A+X?X/(A+X)*100:NaN}}
+function avaliar(vk,lead){
+ const c=VARS[vk],{E,O}=eixos(c),R=persist(c,lead,E),S=[];
+ for(const m of MODELOS){const P=serie(c,m.id,lead,E);if(P){const k=O.reduce((s,o,i)=>s+(ok(o)&&ok(P[i])),0);if(k)S.push({m,P,k})}}
+ if(!S.length)return{c,E,O,R,L:[],temObs:O.some(ok)};
+ const mx=Math.max(...S.map(s=>s.k)),ch=S.filter(s=>s.k>=.8*mx),idx=E.map((_,i)=>i).filter(i=>ok(O[i])&&ch.every(s=>ok(s.P[i])));
+ const L=S.map(s=>{const cheio=ch.includes(s),ii=cheio?idx:E.map((_,i)=>i).filter(i=>ok(O[i])&&ok(s.P[i]));return{...s,parcial:!cheio,q:medidas(s.P,O,R,ii,c)}}).filter(s=>s.q);
+ if(ch.length>2){const P=E.map((_,i)=>ch.every(s=>ok(s.P[i]))?med(ch.map(s=>s.P[i])):null),q=medidas(P,O,R,idx,c);if(q)L.push({m:REF.media,P,q})}
+ const ip=idx.filter(i=>ok(R[i])),qp=medidas(R,O,R,ip,c);if(qp&&ip.length>=(c.dia?3:24)){qp.ganho=NaN;L.push({m:REF.pers,P:R,q:qp})}
+ L.sort((x,y)=>(x.parcial||0)-(y.parcial||0)||x.q.mae-y.q.mae);
+ return{c,E,O,R,L,n:idx.length,temObs:true}}
+
+/* ---------- cores ---------- */
+const lerTema=()=>{const x=getComputedStyle(document.documentElement).colorScheme;return x==='dark'||(x!=='light'&&matchMedia('(prefers-color-scheme:dark)').matches)};let noite=lerTema();const escuro=()=>noite;
+const RAMPA={cl:['#0e3d7e','#257de0','#9dc8f7','#efefef','#f8b8aa','#dc3c3d','#841a1f'],es:['#b6d5f8','#519ced','#1d4f8f','#2b2f33','#8a3532','#ec6a5e','#ffc9bf']};
+const rgb=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16));
+function corErro(e,esc){const r=RAMPA[escuro()?'es':'cl'],x=(Math.max(-1,Math.min(1,e/esc))+1)/2*(r.length-1),i=Math.min(r.length-2,Math.floor(x)),a=rgb(r[i]),b=rgb(r[i+1]);return a.map((v,k)=>Math.round(v+(b[k]-v)*(x-i)))}
+const claro=c=>(.299*c[0]+.587*c[1]+.114*c[2])>140;
+const tinta=()=>getComputedStyle(document.body).color, apagada=()=>getComputedStyle($('estado')).color;
+const COR=['var(--s1)','var(--s2)','var(--s3)'];
+
+/* ---------- dica ---------- */
+const tip=$('tip');
+function dica(ev,tit,lin){tip.replaceChildren(cria('strong',{textContent:tit}),...lin.map(([n,v,cor])=>{const d=cria('div');if(cor){const i=cria('i');i.style.background=cor;d.append(i)}d.append(cria('span',{textContent:n}),cria('b',{textContent:v}));return d}));
+ tip.hidden=false;const w=tip.offsetWidth,h=tip.offsetHeight;tip.style.transform=`translate(${Math.min(innerWidth-w-8,Math.max(8,ev.clientX+14))}px,${ev.clientY-h-14<8?ev.clientY+18:ev.clientY-h-14}px)`}
+const semDica=()=>tip.hidden=true;addEventListener('scroll',semDica,{passive:true});
+
+/* ---------- campo de erro ---------- */
+let R0=null;
+const quando=(c,e)=>c.dia?curta(e):`${curta(diaDe(e))}, ${hLoc(e)}h`;
+function tela(cv){const w=cv.clientWidth,h=cv.clientHeight,k=devicePixelRatio||1;cv.width=w*k;cv.height=h*k;const g=cv.getContext('2d');g.scale(k,k);return[g,w,h]}
+function faixa(cv,P,O,c,E){const[g,w,h]=tela(cv),n=E.length;if(!w)return;
+ const err=i=>ok(P[i])&&ok(O[i])?P[i]-O[i]:null,cinza=noite?[52,58,63]:[214,218,221];
+ if(n<=w)for(let i=0;i<n;i++){const e=err(i);if(e==null&&!ok(P[i]))continue;const x0=Math.round(i*w/n),x1=Math.round((i+1)*w/n),k=e==null?cinza:corErro(e,c.esc);g.fillStyle=`rgb(${k})`;const vao=c.dia?(w/n>12?2:0):hLoc(E[i])===23&&w/n*24>16?1:0;g.fillRect(x0,0,x1-x0-vao,h);
+  if(c.dia&&w/n>=34){g.fillStyle=claro(k)?'#15181b':'#fff';g.font='600 15px "Barlow Semi Condensed",sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(fm(P[i],c.d),(x0+x1-vao)/2,h/2+1)}}
+ else for(let x=0;x<w;x++){const xs=[];let so=0;for(let i=Math.floor(x*n/w);i<Math.max(Math.floor((x+1)*n/w),Math.floor(x*n/w)+1);i++){const e=err(i);if(e!=null)xs.push(e);else if(ok(P[i]))so=1}if(xs.length||so){g.fillStyle=`rgb(${xs.length?corErro(med(xs),c.esc):cinza})`;g.fillRect(x,0,1,h)}}}
+function faixaObs(cv,O,c,E){const[g,w,h]=tela(cv),n=E.length;if(!w)return;const topo=20,vs=O.filter(ok);if(!vs.length)return;let a=Math.min(...vs),b=Math.max(...vs);if(a===b)b=a+1;
+ const x=i=>(i+.5)*w/n,y=v=>h-5-(v-a)/(b-a)*(h-topo-12);g.font='14px "Barlow Semi Condensed",sans-serif';g.textBaseline='top';
+ const nd=per[1]-per[0]+1,pd=w/nd,passo=Math.max(1,Math.ceil((c.dia?38:52)/pd));
+ for(let d=0;d<nd;d+=passo){const p=pt(per[0]+d),X=d*pd;g.fillStyle=apagada();if(!c.dia){g.globalAlpha=.35;g.fillRect(X,0,1,h);g.globalAlpha=1}g.textAlign=c.dia?'center':'left';g.fillText(pd*passo>70&&!c.dia?`${p.s} ${p.d}`:`${p.d}/${p.m+1}`,c.dia?X+pd/2:X+5,0)}
+ g.strokeStyle=g.fillStyle=tinta();
+ if(c.dia&&w/n>=34){g.font='600 17px "Barlow Semi Condensed",sans-serif';g.textAlign='center';g.textBaseline='middle';O.forEach((v,i)=>ok(v)&&g.fillText(fm(v,c.d),x(i)-1,h/2+12));return}
+ g.lineWidth=2;g.lineJoin='round';g.beginPath();let on=0;O.forEach((v,i)=>{if(!ok(v)){on=0;return}on?g.lineTo(x(i),y(v)):g.moveTo(x(i),y(v));on=1});g.stroke()}
+function campo(){
+ const{c,E,O,L}=R0,cx=$('linhas');cx.replaceChildren();const pint=[];
+ const liga=(cv,m,P)=>{cv.onpointermove=ev=>{const r=cv.getBoundingClientRect(),i=Math.max(0,Math.min(E.length-1,Math.floor((ev.clientX-r.left)/r.width*E.length)));if(!ok(O[i])&&!(P&&ok(P[i])))return semDica();
+   dica(ev,quando(c,E[i]),P?[[m.n,`${fm(P[i],c.d)} ${c.un}`],['Medido',`${fm(O[i],c.d)} ${c.un}`],['Erro',ok(P[i])&&ok(O[i])?`${fs(P[i]-O[i],c.d)} ${c.un}`:'–']]:[['Medido',`${fm(O[i],c.d)} ${c.un}`]])};cv.onpointerleave=semDica};
+ const cv0=cria('canvas',{role:'img','aria-label':'Valores medidos na estação'});
+ cx.append(cria('div',{className:'lin obs'},cria('div',{},cria('b',{textContent:'Medido na A735'}),cria('small',{textContent:c.dia?c.n+', '+c.un:c.un})),cria('em'),cv0));liga(cv0);pint.push(()=>faixaObs(cv0,O,c,E));
+ for(const l of L){const k=pref.sel.indexOf(l.m.id),cv=cria('canvas',{role:'img','aria-label':`Erro de ${l.m.n} ao longo do período`}),p=cria('i');if(k>=0){p.style.background=p.style.borderColor=COR[k]}
+  const bt=cria('button',{className:'lin'+(l.m.ref?' ref':''),type:'button','aria-pressed':String(k>=0)},cria('span',{},cria('b',{},p,l.m.n),cria('small',{textContent:l.parcial?'amostra parcial':l.m.s})),cria('em',{textContent:fm(l.q.mae,c.d<1?1:Math.max(c.d,c.esc<=6?2:1))}),cv);
+  bt.onclick=()=>{const s=pref.sel,i=s.indexOf(l.m.id);if(i>=0)s[i]=null;else{const v=s.indexOf(null);if(v>=0)s[v]=l.m.id;else{s[pref.prox||0]=l.m.id;pref.prox=((pref.prox||0)+1)%3}}salvaPref();const foco=l.m.id;desenhar();[...cx.children].find(e=>e.dataset.id===foco)?.focus({preventScroll:true})};bt.dataset.id=l.m.id;
+  cx.append(bt);liga(cv,l.m,l.P);pint.push(()=>faixa(cv,l.P,O,c,E))}
+ pinta.campo=()=>pint.forEach(f=>f());pinta.campo();
+ $('rampa').style.background=`linear-gradient(90deg,${RAMPA[escuro()?'es':'cl'].join(',')})`;
+ $('leg-a').textContent=`previu ${c.esc} ${c.un} a menos`;$('leg-b').textContent=`${c.esc} ${c.un} a mais`;$('leg-c').hidden=!L.some(l=>!l.m.ref&&l.P.some((p,i)=>ok(p)&&!ok(O[i])))}
+
+/* ---------- curvas ---------- */
+const pinta={};
+function passos(a,b,n=5){if(a===b)b=a+1;const br=(b-a)/n,p=10**Math.floor(Math.log10(br)),s=[1,2,2.5,5,10].find(k=>k*p>=br)*p,r=[];for(let v=Math.floor(a/s)*s;v<=b+s*.999;v+=s)r.push(+v.toFixed(6));return r}
+function curvas(svg,{n,S,rx,un,zero,dec=1,titulo,base0,banda}){
+ const W=svg.clientWidth,H=+svg.getAttribute('height'),e=44,d=10,t=10,b=28;svg.replaceChildren();if(!W)return;
+ const vs=S.flatMap(s=>s.v.filter(ok));if(!vs.length){svg.append(sv('text',{x:0,y:30},'Sem dados suficientes para este gráfico.'));svg.onpointermove=null;return}
+ let a=Math.min(...vs),z=Math.max(...vs);if(zero){a=Math.min(a,0);z=Math.max(z,0)}if(base0)a=0;
+ const ys=passos(a,z),y0=ys[0],y1=ys.at(-1),x=i=>e+(banda?(i+.5)/n:n>1?i/(n-1):.5)*(W-e-d),y=v=>t+(1-(v-y0)/(y1-y0))*(H-t-b),pd=ys.length>1&&ys[1]-ys[0]<1?(ys[1]-ys[0]<.25?2:1):0;
+ ys.forEach((v,i)=>{svg.append(sv('line',{x1:e,x2:W-d,y1:y(v),y2:y(v),stroke:zero&&v===0?'var(--mut)':'var(--lin)'}),sv('text',{x:e-8,y:y(v)+5,'text-anchor':'end'},fm(v,pd)+(i===ys.length-1&&un==='%'?'%':'')))});
+ rx.forEach(r=>{if(r.l)svg.append(sv('line',{x1:x(r.i),x2:x(r.i),y1:t,y2:H-b,stroke:'var(--lin)'}));if(r.t)svg.append(sv('text',{x:x(r.i)+(r.l?4:0),y:H-8,'text-anchor':r.l?'start':'middle'},r.t))});
+ for(const s of S){let p='',on=0;s.v.forEach((v,i)=>{if(!ok(v)){if(!s.liga)on=0;return}p+=(on?'L':'M')+x(i).toFixed(1)+' '+y(v).toFixed(1);on=1});
+  svg.append(sv('path',{d:p,fill:'none',stroke:s.cor,'stroke-width':s.w||2,'stroke-linejoin':'round','stroke-linecap':'round',...(s.tr?{'stroke-dasharray':'5 5'}:{}),...(s.op?{opacity:s.op}:{})}));
+  if(s.pt)s.v.forEach((v,i)=>ok(v)&&svg.append(sv('circle',{cx:x(i),cy:y(v),r:4,fill:s.cor,stroke:'var(--bg)','stroke-width':1.5})))}
+ const m=sv('line',{y1:t,y2:H-b,stroke:'var(--ink)','stroke-width':1,visibility:'hidden'});svg.append(m);
+ svg.onpointermove=ev=>{const r=svg.getBoundingClientRect(),q=(ev.clientX-r.left-e)/(W-e-d),i=Math.max(0,Math.min(n-1,banda?Math.floor(q*n):Math.round(q*(n-1))));const l=S.filter(s=>s.nome&&ok(s.v[i]));if(!l.length)return semDica();m.setAttribute('x1',x(i));m.setAttribute('x2',x(i));m.setAttribute('visibility','visible');dica(ev,titulo(i),l.map(s=>[s.nome,`${s.sinal?fs(s.v[i],dec):fm(s.v[i],dec)} ${un}`,s.cor]))};
+ svg.onpointerleave=()=>{m.setAttribute('visibility','hidden');semDica()}}
+const nomeDe=id=>(MODELOS.find(m=>m.id===id)||REF[id])?.n;
+function graficos(){
+ const{c,E,O,L}=R0,esc=pref.sel.map((id,k)=>({l:L.find(l=>l.m.id===id),k,id})).filter(s=>s.l);
+ const ch=$('chave');ch.replaceChildren();const it=(n,cor,t)=>{const i=cria('i',{className:t?'t':''});i.style.borderColor=cor;ch.append(cria('span',{},i,n))};it('Medido','var(--ink)');esc.forEach(s=>it(s.l.m.n,COR[s.k]));
+ const nd=per[1]-per[0]+1;
+ pinta.serie=()=>{const W=$('g-serie').clientWidth,p=Math.max(1,Math.ceil(nd/Math.max(2,Math.floor((W-54)/58)))),rx=[];for(let d=0;d<nd;d+=p){const q=pt(per[0]+d);rx.push({i:c.dia?d:d*24,t:`${q.d}/${q.m+1}`,l:!c.dia})}
+  curvas($('g-serie'),{n:E.length,rx,un:c.un,dec:c.d,titulo:i=>quando(c,E[i]),banda:c.dia,S:[...esc.map(s=>({nome:s.l.m.n,v:s.l.P,cor:COR[s.k],pt:c.dia})),{nome:'Medido',v:O,cor:'var(--ink)',w:2.75,pt:c.dia}]})};
+ const porLead=LEADS.map(l=>new Map(avaliar(pref.v,l).L.map(x=>[x.m.id,x.q.mae]))),ids=[...new Set(porLead.flatMap(m=>[...m.keys()]))];
+ pinta.lead=()=>curvas($('g-lead'),{n:8,banda:1,base0:1,un:c.un,dec:2,rx:LEADS.map((l,i)=>({i,t:String(l)})),titulo:i=>i?`${i} ${i>1?'dias':'dia'} antes`:'Mesmo dia',
+  S:[...ids.filter(id=>!pref.sel.includes(id)&&id!=='pers').map(id=>({v:(porLead.map(m=>m.get(id)??null)),cor:'var(--mut)',w:1.25,op:.5,liga:1})),{nome:'Persistência',liga:1,v:(porLead.map(m=>m.get('pers')??null)),cor:'var(--mut)',tr:1},...esc.map(s=>({nome:s.l.m.n,v:(porLead.map(m=>m.get(s.id)??null)),cor:COR[s.k],w:2.5,pt:1,liga:1}))].filter(s=>s.v.some(ok))});
+ $('cx-hora').hidden=!!c.dia;$('cx-hora').parentNode.style.gridTemplateColumns=c.dia?'minmax(0,1fr)':'';
+ const vh=esc.map(s=>({nome:s.l.m.n,cor:COR[s.k],w:2.5,sinal:1,v:Array.from({length:24},(_,h)=>med(E.map((e,i)=>hLoc(e)===h&&ok(s.l.P[i])&&ok(O[i])?s.l.P[i]-O[i]:null).filter(ok)))}));
+ pinta.hora=()=>c.dia||curvas($('g-hora'),{n:24,zero:1,un:c.un,dec:c.d,rx:[0,3,6,9,12,15,18,21].map(i=>({i,t:i+'h'})),titulo:i=>`${i}h`,S:vh});
+ pinta.serie();pinta.lead();pinta.hora()}
+
+/* ---------- tabela ---------- */
+const COLS=c=>[['mae',`Erro médio (${c.un})`,q=>fm(q.mae,2),1],['rmse','RMSE',q=>fm(q.rmse,2),1],['vies','Viés',q=>fs(q.vies,2),0],['r','Correlação',q=>fm(q.r,2),-1],['hit',`Acerto ±${c.tol} ${c.un}`,q=>fm(q.hit,0)+'%',-1],...(c.chuva?[['pod','Chuva detectada',q=>ok(q.pod)?fm(q.pod,0)+'%':'–',-1],['far','Alarme falso',q=>ok(q.far)?fm(q.far,0)+'%':'–',1]]:[]),['ganho','Ganho sobre persistência',q=>ok(q.ganho)?fs(q.ganho,0)+'%':'–',-1],['pior','Pior erro',q=>fs(q.pior,c.d),0],['n',c.dia?'Dias':'Horas',q=>String(q.n),-1]];
+function tabela(){const{c,L}=R0,C=COLS(c),o=C.find(x=>x[0]===pref.ord)||C[0],val=q=>{const v=q[o[0]];return ok(v)?(o[3]===0?Math.abs(v):o[3]*v):1e9};
+ const mel=Object.fromEntries(C.map(x=>[x[0],x[3]||x[0]==='vies'||x[0]==='pior'?Math.min(...L.filter(l=>!l.m.ref&&!l.parcial).map(l=>{const v=l.q[x[0]];return ok(v)?(x[3]?x[3]*v:Math.abs(v)):1e9})):null]));
+ const tr=cria('tr',{},cria('th',{className:'name',textContent:'Modelo'}),...C.map(x=>{const b=cria('button',{type:'button',textContent:x[1]});b.onclick=()=>{pref.ord=x[0];salvaPref();tabela()};const th=cria('th',{},b);if(x===o)th.setAttribute('aria-sort',x[3]<0?'descending':'ascending');return th}));
+ $('tab').tHead.replaceChildren(tr);
+ $('tab').tBodies[0].replaceChildren(...[...L].sort((x,y)=>val(x.q)-val(y.q)).map(l=>cria('tr',{className:l.m.ref?'ref':''},cria('td',{className:'name',textContent:l.m.n+(l.parcial?' (parcial)':'')}),...C.map(x=>{const v=l.q[x[0]],t=cria('td',{textContent:x[2](l.q)});if(x[0]!=='n'&&!l.m.ref&&!l.parcial&&ok(v)&&(x[3]?x[3]*v:Math.abs(v))===mel[x[0]])t.className='top';return t}))))}
+
+/* ---------- composição da página ---------- */
+function vazio(t,p,bs=[]){$('vazio').hidden=false;$('campo').hidden=$('detalhe').hidden=true;$('vz-t').textContent=t;$('vz-p').textContent=p;$('vz-b').replaceChildren(...bs.map(([n,f,cl])=>{const b=cria('button',{className:'b '+(cl||''),textContent:n});b.onclick=f;return b}))}
+function abreOM(){const c=VARS[pref.v];$('om-link').href=url(c.api,per[0],per[1]+1,MODELOS.map(m=>m.id));$('om-m').textContent='';$('om-txt').value='';$('d-om').showModal()}
+function controles(){const bl=blocos[VARS[pref.v].api];$('variavel').value=pref.v;$('leads').replaceChildren(...LEADS.map(l=>{const tem=!bl||bl.vivo||Object.values(bl.d).some(m=>m[l]);const b=cria('button',{type:'button',textContent:l,disabled:!tem,title:tem?(l?'':'Mesmo dia: a rodada mais recente para cada horário'):'Fora da amostra embutida','aria-label':l?`${l} ${l>1?'dias':'dia'} antes`:'mesmo dia','aria-pressed':String(l===pref.lead)});b.onclick=()=>{pref.lead=l;salvaPref();desenhar()};return b}))}
+function estado(){
+ $('parado').hidden=!bloqueado||!!srv||!!blocos[VARS[pref.v].api]?.vivo;$('parado').lastElementChild.textContent=`Você está vendo uma cópia de ${AMOSTRA?.em||'demonstração'}, porque o Claude ou a sua rede bloqueia o Open-Meteo. Baixe o index.html e abra no Chrome ou no Firefox para receber as novas.`;
+ const bl=blocos[VARS[pref.v].api],uh=pontas()[1],hm=x=>new Date(x).toLocaleString('pt-BR',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'});
+ $('estado').replaceChildren(...[bl&&(bl.vivo?`Previsões ${bl.srv?'coletadas':'buscadas'} em ${hm(bl.quando)}`:`Previsões de ${AMOSTRA?.em||'amostra'}`),
+  `Última medição: ${curta(diaDe(uh))}, ${hLoc(uh)}h`,bl?.vivo&&rodada&&`WeatherNext 3: rodada de ${curta(diaDe(rodada))}, ${hLoc(rodada)}h`].filter(Boolean).flatMap((x,i)=>i?[cria('br'),x]:[x]))}
+function desenhar(){
+ noite=lerTema();
+ controles();const c=VARS[pref.v],bl=blocos[c.api],cobre=bl&&bl.b>=per[0]&&bl.a<=per[1];
+ if(cobre&&!Object.values(bl.d).some(m=>m[pref.lead])){pref.lead=LEADS.find(l=>Object.values(bl.d).some(m=>m[l]))??0;controles()}
+ R0=avaliar(pref.v,pref.lead);const{L,O}=R0;
+ if($('prog').hidden)estado();
+ $('resumo').textContent=$('ressalva').textContent='';
+ if(!O.some(ok)){$('titulo').textContent=`Sem medição para ${c.a}`;
+  return vazio('A estação não registrou essa variável','A coluna está vazia nas leituras guardadas para o período.'+(c.c>8?' Na tabela do INMET, a A735 aparece sem chuva e sem radiação em toda a semana de 18 a 25 de dezembro de 2026.':'')+' Escolha outro período ou importe um CSV que tenha o dado.',[['Importar dados do INMET',()=>$('d-imp').showModal(),'p']])}
+ if(!L.length){$('titulo').textContent=`Previsões para ${c.a}`;
+  if(!$('prog').hidden)return vazio('Buscando no Open-Meteo','A primeira consulta de cada variável leva alguns segundos por modelo.');
+  return erro==='rede'||bloqueado?vazio('Este ambiente não deixa o site consultar o Open-Meteo','Abrindo o arquivo index.html no navegador, a busca é automática. Aqui dentro dá para trazer os dados copiando a resposta da consulta.',[['Trazer previsões à mão',abreOM,'p'],['Tentar de novo',()=>buscar(true)]])
+   :vazio('Nenhuma previsão para mostrar',erro||'Esse período ainda não foi buscado.',[['Buscar agora',()=>buscar(true),'p']])}
+ $('vazio').hidden=true;$('campo').hidden=$('detalhe').hidden=false;
+ const reais=L.filter(l=>!l.m.ref&&!l.parcial),m1=reais[0],m2=reais[1],per_=L.find(l=>l.m.id==='pers'),de=c.esc<=6?1:c.d<1?0:1;
+ if(!pref.sel||!pref.sel.some(id=>L.some(l=>l.m.id===id))){pref.sel=[0,1,2].map(i=>reais[i]?.m.id??null);if(!pref.sel.includes(WN3)&&reais.some(l=>l.m.id===WN3))pref.sel[2]=WN3}
+ $('titulo').textContent=`${m1.m.n} foi o que mais acertou ${c.a}`;
+ const quase=m2&&m2.q.mae-m1.q.mae<.05*m1.q.mae;
+ $('resumo').textContent=`Errou ${fm(m1.q.mae,de)} ${c.un} em média, ${pref.lead?`com previsões feitas ${pref.lead} ${pref.lead>1?'dias':'dia'} antes`:'com previsões do mesmo dia'}.`+(quase?` ${m2.m.n} praticamente empatou.`:m2?` ${m2.m.n} vem em seguida, com ${fm(m2.q.mae,de)} ${c.un}.`:'')+(per_&&per_.q.mae<m1.q.mae?' Mesmo assim, repetir o valor medido antes teria errado menos.':'');
+ const comp=[...new Set(R0.E.filter((_,i)=>ok(O[i])&&ok(m1.P[i])).map(e=>c.dia?e:diaDe(e)))],nd=comp.length,sem=MODELOS.filter(m=>bl.vivo&&!(m.id===WN3&&pref.lead)&&!L.some(l=>l.m.id===m.id)).map(m=>m.n),faltaW=pref.lead&&!L.some(l=>l.m.id===WN3);
+ $('ressalva').textContent=`${intervalo(comp[0],comp.at(-1))}, ${m1.q.n} ${c.dia?'dias comparados':'horas comparadas'}.`+(nd<20?` Com ${nd} dias, a ordem ainda pode mudar bastante.`:'')+(sem.length?` Sem esse dado arquivado: ${sem.join(', ')}.`:'')+(faltaW?` O WeatherNext 3 ainda não tem previsões guardadas com essa antecedência; ele aparece na opção 0.`:'');
+ campo();graficos();tabela()}
+function tudo(forcar){ajustaPeriodo();desenhar();return buscar(forcar)}
+
+/* ---------- climatologia ---------- */
+let clima=null;
+const URLC=(a,b)=>`https://archive-api.open-meteo.com/v1/archive?latitude=${EST.lat}&longitude=${EST.lon}&elevation=${EST.alt}&start_date=${a}&end_date=${b}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&models=era5_seamless&timezone=America%2FSao_Paulo`;
+function resumeMeses(D){const g={};D.time.forEach((t,i)=>{const k=t.slice(0,7),o=g[k]??={x:[],n:[],c:0,k:0};if(ok(D.temperature_2m_max[i])){o.x.push(D.temperature_2m_max[i]);o.n.push(D.temperature_2m_min[i])}if(ok(D.precipitation_sum[i])){o.c+=D.precipitation_sum[i];o.k++}});
+ return Object.fromEntries(Object.entries(g).filter(([,o])=>o.x.length).map(([k,o])=>[k,[med(o.x),med(o.n),o.c,o.k]]))}
+async function abreClima(){
+ const ano=new Date().getFullYear(),vz=$('cl-vz');
+ if(!clima){clima=await ler('clima')||null}
+ const velho=!clima||clima.ate<iso(diaDe(hojeH())-12);
+ if(velho){if(!clima){vz.hidden=false;vz.replaceChildren(cria('p',{textContent:'Buscando 36 anos de ERA5 no Open-Meteo. Leva alguns segundos e fica guardado neste navegador.'}))}
+  try{const pede=async(a,b)=>{const j=await(await fetch(URLC(a,b))).json();if(j.error)throw Error(j.reason);return j.daily};
+   const ate=iso(diaDe(hojeH())-6),nm=clima?.n||(d=>{const m=resumeMeses(d);return Array.from({length:12},(_,i)=>[0,1,2].map(k=>med(Object.keys(m).filter(x=>+x.slice(5)===i+1).map(x=>m[x][k]))))})(await pede('1991-01-01','2020-12-31'));
+   clima={n:nm,m:resumeMeses(await pede(`${ano-5}-01-01`,ate)),ate};gravar('clima',clima)}
+  catch(e){if(!clima){const b=cria('button',{className:'b p',textContent:'Tentar de novo'});b.onclick=abreClima;vz.hidden=false;vz.replaceChildren(cria('p',{textContent:e instanceof TypeError?'Este ambiente não deixa o site consultar o Open-Meteo. Abra o arquivo index.html no navegador para carregar a climatologia.':'O Open-Meteo respondeu: '+e.message}),cria('div',{},b));return}}}
+ vz.hidden=true;$('cl-corpo').hidden=false;const s=$('cl-ano'),anos=[...new Set(Object.keys(clima.m).map(k=>k.slice(0,4)))].sort().reverse(),at=s.value;s.replaceChildren(...anos.map(a=>cria('option',{value:a,textContent:a})));s.value=anos.includes(at)?at:anos[0];desenhaClima()}
+function desenhaClima(){
+ if(!clima||$('v-climatologia').hidden)return;const a=$('cl-ano').value,M=Array.from({length:12},(_,i)=>clima.m[`${a}-${String(i+1).padStart(2,'0')}`]),N=clima.n,ab=MES.map(m=>m.slice(0,3));
+ const cheio=(i)=>M[i]&&M[i][3]>=27,an=M.map((m,i)=>cheio(i)?(m[0]+m[1]-N[i][0]-N[i][1])/2:null),va=an.filter(ok);
+ $('cl-t').textContent=va.length?`${a} ficou ${fm(Math.abs(med(va)),1)} °C ${med(va)>=0?'acima':'abaixo'} do normal`:`O normal de cada mês em José Bonifácio`;
+ $('cl-p').textContent=`Média de ${va.length} meses completos na reanálise ERA5, comparada com 1991 a 2020. O ERA5 é um ponto de grade ao lado da estação, com dados até ${iso(deIso(clima.ate)).split('-').reverse().join('/')}.`;
+ const ch=$('cl-ch');ch.replaceChildren();[['Normal','var(--mut)',1],['Máxima de '+a,'var(--s2)'],['Mínima de '+a,'var(--s1)']].forEach(([n,c,t])=>{const i=cria('i',{className:t?'t':''});i.style.borderColor=c;ch.append(cria('span',{},i,n))});
+ curvas($('g-cl-t'),{n:12,banda:1,un:'°C',rx:ab.map((t,i)=>({i,t})),titulo:i=>`${MES[i]} de ${a}`,S:[{nome:'Máxima normal',v:N.map(x=>x[0]),cor:'var(--mut)',tr:1},{nome:'Mínima normal',v:N.map(x=>x[1]),cor:'var(--mut)',tr:1},{nome:'Máxima',v:M.map(m=>m?.[0]??null),cor:'var(--s2)',pt:1},{nome:'Mínima',v:M.map(m=>m?.[1]??null),cor:'var(--s1)',pt:1}]});
+ $('cl-ch2').replaceChildren(...[['Normal','var(--mut)',.45],[a,'var(--s1)',1]].map(([n,c,o])=>{const i=cria('i');i.style.borderColor=c;i.style.borderTopWidth='10px';i.style.width='12px';i.style.opacity=o;return cria('span',{},i,n)}));
+ const g=$('g-cl-c'),W=g.clientWidth,H=220,e=44;g.replaceChildren();const mx=Math.max(...N.map(x=>x[2]),...M.map(m=>m?.[2]||0)),ys=passos(0,mx,4),y=v=>8+(1-v/ys.at(-1))*(H-36),bw=(W-e)/12;
+ ys.forEach(v=>g.append(sv('line',{x1:e,x2:W,y1:y(v),y2:y(v),stroke:'var(--lin)'}),sv('text',{x:e-8,y:y(v)+5,'text-anchor':'end'},fm(v,0))));
+ ab.forEach((t,i)=>{const X=e+i*bw,l=Math.min(22,bw*.36);[[N[i][2],'var(--mut)',.45],[M[i]?.[2],'var(--s1)',1]].forEach(([v,c,o],k)=>ok(v)&&g.append(sv('rect',{x:X+bw/2+(k?1:-l-1),y:y(v),width:l,height:Math.max(0,y(0)-y(v)),rx:2,fill:c,opacity:o})));g.append(sv('text',{x:X+bw/2,y:H-8,'text-anchor':'middle'},t))});
+ g.onpointermove=ev=>{const i=Math.max(0,Math.min(11,Math.floor((ev.clientX-g.getBoundingClientRect().left-e)/bw)));dica(ev,`${MES[i]} de ${a}`,[['Chuva no mês',ok(M[i]?.[2])?fm(M[i][2],0)+' mm':'–','var(--s1)'],['Normal',fm(N[i][2],0)+' mm','var(--mut)']])};g.onpointerleave=semDica;
+ $('cl-tab').tHead.replaceChildren(cria('tr',{},...['Mês','Máxima (°C)','Desvio','Mínima (°C)','Desvio','Chuva (mm)','Desvio'].map((t,i)=>cria('th',{textContent:t,className:i?'':'name'}))));
+ $('cl-tab').tBodies[0].replaceChildren(...MES.map((m,i)=>{const v=M[i],n=N[i],p=v&&!cheio(i);return cria('tr',{},cria('td',{className:'name',textContent:m+(p?' (parcial)':'')}),...[0,1,2].flatMap(k=>[cria('td',{textContent:fm(v?.[k],k<2?1:0)}),cria('td',{textContent:v&&!(p&&k===2)?fs(v[k]-n[k],k<2?1:0):'–'})]))}))}
+
+/* ---------- eventos ---------- */
+$('variavel').append(...Object.entries(VARS).map(([k,v])=>cria('option',{value:k,textContent:v.n})));
+$('variavel').onchange=e=>{pref.v=e.target.value;erro='';salvaPref();desenhar();buscar()};
+$('preset').onchange=e=>{pref.preset=e.target.value;if(pref.preset==='0'){pref.de=$('de').value;pref.ate=$('ate').value}salvaPref();tudo()};
+for(const i of['de','ate'])$(i).onchange=()=>{if(!$('de').value||!$('ate').value)return;pref.preset='0';pref.de=$('de').value;pref.ate=$('ate').value;salvaPref();tudo()};
+$('atualizar').onclick=()=>buscar(true).then(()=>{if(bloqueado)abreOM()});
+$('abrir-importar').onclick=()=>{$('di-m').textContent='';$('d-imp').showModal()};
+document.querySelectorAll('[data-fecha]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+const recebe=(txts)=>{const m=[];for(const t of txts)try{const r=lerINMET(t);m.push(`${r.n>1?r.n.toLocaleString('pt-BR')+' horas importadas':'1 hora importada'}, de ${curta(diaDe(r.a))} a ${curta(diaDe(r.b))}.`+(r.falta.length?` O arquivo veio sem ${r.falta.join(', ')}.`:''))}catch(e){m.push(e.message)}
+ $('di-m').textContent=m.join(' ');guardaObs();tudo()};
+const arquivos=async fs=>{if(fs.length)recebe(await Promise.all([...fs].map(decodifica)))};
+$('arq').onchange=e=>arquivos(e.target.files).then(()=>e.target.value='');
+for(const t of['dragover','dragleave','drop'])$('solta').addEventListener(t,e=>{e.preventDefault();$('solta').classList.toggle('on',t==='dragover');if(t==='drop')arquivos(e.dataTransfer.files)});
+$('di-ok').onclick=()=>{if($('colado').value.trim()){recebe([$('colado').value]);$('colado').value=''}else $('di-m').textContent='Cole as linhas da tabela antes de importar.'};
+$('man').onsubmit=e=>{e.preventDefault();const h=Math.floor(Date.parse($('m-h').value+'Z')/36e5)-FUSO,r=Array(11).fill(null);[['t',0],['tx',1],['tn',2],['u',3],['v',6],['r',8],['c',10]].forEach(([i,k])=>r[k]=numero($('m-'+i).value));if(r.every(x=>x==null)){$('di-m').textContent='Preencha pelo menos um valor.';return}juntar(h,r);guardaObs();e.target.reset();$('di-m').textContent=`Leitura de ${quando({},h)} guardada.`;tudo()};
+$('om-ok').onclick=()=>{const c=VARS[pref.v];try{const bl={a:per[0],b:per[1],t0:hIni(per[0]),vivo:true,quando:Date.now(),d:{}};if(!lerOM(JSON.parse($('om-txt').value),c.api,MODELOS[0].id,bl))throw Error('A resposta não traz essa variável.');blocos[c.api]=bl;gravar('fc2:'+c.api,bl);erro='';$('d-om').close();desenhar()}catch(e){$('om-m').textContent=e instanceof SyntaxError?'O texto está incompleto. Copie a resposta inteira.':e.message}};
+const copia=async(b,t)=>{const o=b.textContent;try{await navigator.clipboard.writeText(t);b.textContent='Copiado'}catch{b.textContent='O navegador não deixou copiar'}setTimeout(()=>b.textContent=o,1800)};
+$('cp-tab').onclick=e=>copia(e.target,[...$('tab').rows].map(r=>[...r.cells].map(c=>c.textContent).join('\t')).join('\n'));
+const csvN=x=>ok(x)?String(+x.toFixed(2)).replace('.',','):'';
+const carimbo=(c,e)=>c.dia?iso(e):`${iso(diaDe(e))} ${String(hLoc(e)).padStart(2,'0')}:00`;
+$('cp-csv').onclick=e=>{const{c,E,O,L}=R0;copia(e.target,[['data',`medido (${c.un})`,...L.map(l=>l.m.n)].join(';'),...E.map((x,i)=>[carimbo(c,x),csvN(O[i]),...L.map(l=>csvN(l.P[i]))].join(';'))].join('\n'))};
+$('cp-obs').onclick=e=>copia(e.target,['Data;Hora (UTC);Temp. Ins. (C);Temp. Max. (C);Temp. Min. (C);Umi. Ins. (%);Pto Orvalho Ins. (C);Pressao Ins. (hPa);Vel. Vento (m/s);Dir. Vento;Raj. Vento (m/s);Radiacao (KJ/m2);Chuva (mm)',...[...obs].sort((a,b)=>a[0]-b[0]).map(([h,r])=>{const d=new Date(h*36e5).toISOString();return[d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4),d.slice(11,13)+'00',...r.map(csvN)].join(';')})].join('\n'));
+$('cl-ano').onchange=desenhaClima;
+const rota=()=>{const cl=location.hash==='#climatologia';$('v-validacao').hidden=cl;$('v-climatologia').hidden=!cl;document.querySelectorAll('.topo nav a').forEach(a=>(a.hash==='#climatologia')===cl?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));semDica();if(cl)abreClima();else redesenha()};
+const redesenha=()=>{if(!$('v-validacao').hidden&&!$('campo').hidden)for(const k in pinta)pinta[k]();desenhaClima()};
+let vista=Date.now(),diaVisto=diaDe(hojeH());
+const refresca=async()=>{if(document.hidden||Date.now()-vista<6e5)return;vista=Date.now();const h=diaDe(hojeH());if(await sincroniza()||h!==diaVisto){diaVisto=h;cauda=cauda||!bloqueado;await tudo()}else await buscar();if(!bloqueado)fotografar();rodadaWN3()};
+document.addEventListener('visibilitychange',refresca);setInterval(refresca,9e5);
+addEventListener('hashchange',rota);let larg=innerWidth;addEventListener('resize',()=>{if(innerWidth!==larg){larg=innerWidth;redesenha()}});
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>R0?.L.length&&desenhar());
+const obsTema=new MutationObserver(()=>R0?.L.length&&desenhar());obsTema.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+document.fonts?.ready.then(()=>R0&&redesenha());
+
+(async()=>{
+ ajustaPeriodo();desenhar();rota();
+ if(await sincroniza()){$('nota-wn3').textContent=$('nota-wn3').textContent.replace('o site salva a previsão dos próximos dias a cada visita, neste navegador','o robô do site salva a previsão dos próximos dias quatro vezes por dia');
+  if(/^[\w.-]+\/[\w.-]+$/.test(srv.repo)){$('envia').hidden=false;$('envia').querySelector('a').href=`https://github.com/${srv.repo}/upload/main/inmet`}}
+ const g=await ler('obs');if(g)for(const[h,r]of g)juntar(h,r);
+ if(!srv)for(const api of new Set(Object.values(VARS).map(v=>v.api))){const b=await ler('fc2:'+api);if(b)blocos[api]=b}
+ fotos=await ler('wn3')||[];
+ cauda=true;await tudo();if(!bloqueado)fotografar();rodadaWN3()})();
+}
+</script>
+</body>
+</html>
