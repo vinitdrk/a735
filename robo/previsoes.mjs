@@ -1,0 +1,228 @@
+// Previsões do Open-Meteo. Cada dia previsto fica em dados/dias/<data>.json:
+// { em: hora da última coleta completa, v: { variável: { modelo: { antecedência: [24 valores] } } } }
+import { mkdir, readdir, writeFile } from 'node:fs/promises';
+import { ANTECEDENCIAS, APIS, ESTACAO, MODELOS, SEM_RAJADA, WN3 } from '../site/js/config.js';
+import { existe } from '../site/js/numeros.js';
+import { deIso, diaDe, inicioDoDia, iso } from '../site/js/tempo.js';
+import { AGORA_H, aviso, buscarJson, espera, lerJson, semTempo } from './util.mjs';
+
+const PASTA = 'dados/dias';
+const ANTIGAS = process.env.OM_BASE || 'https://previous-runs-api.open-meteo.com';
+const CONJUNTOS = process.env.ENS_BASE || 'https://ensemble-api.open-meteo.com';
+const PONTO = `latitude=${ESTACAO.lat}&longitude=${ESTACAO.lon}&elevation=${ESTACAO.alt}&timezone=America%2FSao_Paulo&timeformat=unixtime`;
+
+/** Rodada mais velha que isso (em horas) não entra na previsão combinada. */
+export const RODADA_VELHA = 36;
+/** Faltando no máximo dois modelos, a coleta conta como completa. */
+export const BASTANTE = MODELOS.length - 2;
+
+async function pedir(parametros, rota = `${ANTIGAS}/v1/forecast`) {
+  const { json, cabecalho } = await buscarJson(`${rota}?${PONTO}&${parametros}`, { valido: (j) => j?.hourly });
+  // respeita o limite por minuto que o serviço informa
+  const resta = cabecalho('x-ratelimit-remaining');
+  if (resta && resta < 1.5 * cabecalho('x-ratelimit-cost')) {
+    const ate = cabecalho('x-ratelimit-reset') * 1e3 - Date.now();
+    await espera(Math.min(61e3, Math.max(0, ate) + 1e3));
+  }
+  return json.hourly;
+}
+
+/* ---------- arquivos por dia ---------- */
+const abertos = new Map();
+const caminho = (dia) => `${PASTA}/${iso(dia)}.json`;
+
+async function abrir(dia) {
+  if (!abertos.has(dia)) abertos.set(dia, { em: 0, v: {}, ...(await lerJson(caminho(dia), {})), mudou: false });
+  return abertos.get(dia);
+}
+
+function guardar(D, dia, hora, api, modelo, antecedencia, valor) {
+  const serie = (((D.v[api] ??= {})[modelo] ??= {})[antecedencia] ??= Array(24).fill(null));
+  const i = hora - inicioDoDia(dia);
+  if (serie[i] === valor) return;
+  serie[i] = valor;
+  D.mudou = true;
+}
+
+/** A previsão de um dia é definitiva quando foi coletada pelo menos 36 horas depois de ele terminar. */
+const definitiva = (dia, em) => em >= inicioDoDia(dia) + 60;
+
+/** Anota a coleta completa. Se nenhum valor mudou e o dia não virou definitivo, deixa o arquivo como está. */
+function carimbar(D, dia) {
+  if (!D.mudou && D.em && definitiva(dia, D.em) === definitiva(dia, AGORA_H)) return;
+  D.em = AGORA_H;
+  D.mudou = true;
+}
+
+/** Uma série por linha, para as diferenças entre versões ficarem pequenas no repositório. */
+function escrever({ em, v }) {
+  const grupo = (objeto, valor) =>
+    Object.entries(objeto)
+      .map(([k, x]) => `${JSON.stringify(k)}:${valor(x)}`)
+      .join(',\n');
+  const modelos = (ms) => `{\n${grupo(ms, (ls) => `{\n${grupo(ls, JSON.stringify)}}`)}}`;
+  return `{"em":${em},"v":{\n${grupo(v, modelos)}\n}}\n`;
+}
+
+export async function gravarDias() {
+  await mkdir(PASTA, { recursive: true });
+  for (const [dia, D] of abertos) if (D.mudou) await writeFile(caminho(dia), escrever(D));
+  abertos.clear();
+}
+
+/** Percorre os dias guardados em ordem: [dia, {em, v}]. */
+export async function* diasGuardados() {
+  const nomes = (await readdir(PASTA)).filter((n) => /^\d{4}-\d\d-\d\d\.json$/.test(n)).sort();
+  for (const nome of nomes) yield [deIso(nome.slice(0, 10)), await lerJson(`${PASTA}/${nome}`, null)];
+}
+
+export const faltaDefinitiva = async (dia) => !definitiva(dia, (await lerJson(caminho(dia), { em: 0 })).em);
+
+/* ---------- coleta ---------- */
+const nomeNaApi = (api, antecedencia) => (antecedencia ? `${api}_previous_day${antecedencia}` : api);
+const HORARIAS = APIS.flatMap((api) => ANTECEDENCIAS.map((l) => nomeNaApi(api, l))).join(',');
+
+/**
+ * Previsões do mesmo dia para depois de amanhã em diante: a rodada atual, que muda a cada execução.
+ * Vão para o site, mas não para o repositório, que cresceria à toa. Map: dia → { variável: { modelo: { 0: [24 valores] } } }
+ */
+export const futuras = new Map();
+function guardarFutura(dia, hora, api, modelo, valor) {
+  if (!futuras.has(dia)) futuras.set(dia, {});
+  const serie = (((futuras.get(dia)[api] ??= {})[modelo] ??= {})[0] ??= Array(24).fill(null));
+  serie[hora - inicioDoDia(dia)] = valor;
+}
+
+/**
+ * Busca os dias a…b para todos os modelos, variáveis e antecedências.
+ * @param {number} hoje a partir de depois de amanhã, a previsão do mesmo dia é passageira
+ * @returns {Promise<Set<string>>} modelos que responderam
+ */
+export async function coletar(a, b, hoje) {
+  const feitos = new Set();
+  for (const { id } of MODELOS) {
+    if (semTempo()) break;
+    try {
+      const H = await pedir(`hourly=${HORARIAS}&models=${id}&start_date=${iso(a)}&end_date=${iso(b)}`);
+      for (let i = 0; i < H.time.length; i++) {
+        const hora = H.time[i] / 3600;
+        const dia = diaDe(hora);
+        const D = abertos.get(dia) || (await abrir(dia));
+        for (const api of APIS)
+          for (const l of ANTECEDENCIAS) {
+            const x = H[nomeNaApi(api, l)]?.[i];
+            if (!existe(x)) continue;
+            if (l === 0 && dia > hoje + 1) guardarFutura(dia, hora, api, id, x);
+            else guardar(D, dia, hora, api, id, l, x);
+          }
+      }
+      feitos.add(id);
+    } catch (e) {
+      aviso(`${id}, ${iso(a)} a ${iso(b)}: ${e.message}`);
+    }
+  }
+  if (feitos.size >= BASTANTE) for (let d = a; d <= Math.min(b, hoje + 1); d++) carimbar(await abrir(d), d);
+  console.log(`previsões de ${iso(a)} a ${iso(b)}: ${feitos.size} de ${MODELOS.length} modelos`);
+  return feitos;
+}
+
+/* ---------- rodadas ---------- */
+/** Onde o Open-Meteo publica a hora da rodada, quando o nome não é o do modelo. */
+const ARQUIVO_DA_RODADA = {
+  [WN3]: 'google_weathernext3_station_ensemble_mean',
+  gfs_seamless: 'ncep_gfs013',
+  icon_seamless: 'dwd_icon',
+  ukmo_seamless: 'ukmo_global_deterministic_10km',
+  gem_seamless: 'cmc_gem_gdps_15km',
+  meteofrance_seamless: 'meteofrance_arpege_world025',
+  jma_seamless: 'jma_gsm',
+};
+
+async function rodadaDe(servidor, modelo) {
+  try {
+    const url = `${servidor}/data/${ARQUIVO_DA_RODADA[modelo] || modelo}/static/meta.json`;
+    const { json } = await buscarJson(url, { tentativas: 3, limite: 30e3 });
+    return json.last_run_initialisation_time ? json.last_run_initialisation_time / 3600 : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Hora da rodada mais recente de cada modelo.
+ * O servidor de conjuntos costuma ter o WeatherNext 3 um dia antes do servidor de previsões antigas: vale o mais novo.
+ */
+export async function rodadas() {
+  const horas = {};
+  for (const { id } of MODELOS) horas[id] = await rodadaDe(ANTIGAS, id);
+  const noConjunto = await rodadaDe(CONJUNTOS, WN3);
+  let rotaWN3;
+  if (existe(noConjunto) && noConjunto >= (horas[WN3] ?? 0)) {
+    horas[WN3] = noConjunto;
+    rotaWN3 = `${CONJUNTOS}/v1/ensemble`;
+  }
+  const escrita = ({ id, nome }) =>
+    `${nome} ${existe(horas[id]) ? `${new Date(horas[id] * 36e5).toISOString().slice(5, 13)}Z` : '?'}`;
+  console.log(`rodadas: ${MODELOS.map(escrita).join(', ')}`);
+  return { horas, rotaWN3 };
+}
+
+/**
+ * O Open-Meteo não arquiva as rodadas antigas do WeatherNext 3. O robô guarda a atual como previsão de 1 a 7 dias antes:
+ * a antecedência N de uma hora é a da última coleta feita pelo menos N×24 horas antes dela.
+ * As próximas horas também valem como previsão do mesmo dia, porque esta rodada pode ser mais nova que a da coleta geral.
+ */
+export async function fotografarWN3(rota, hoje) {
+  const inicio = AGORA_H + 1;
+  const apis = APIS.filter((api) => !SEM_RAJADA(WN3, api));
+  const H = await pedir(`hourly=${apis.join(',')}&models=${WN3}&start_date=${iso(hoje)}&end_date=${iso(hoje + 8)}`, rota);
+  let n = 0;
+  for (let i = 0; i < H.time.length; i++) {
+    const hora = H.time[i] / 3600;
+    if (hora < inicio) continue;
+    const antecedencia = Math.floor((hora - inicio) / 24);
+    const dia = diaDe(hora);
+    const D = await abrir(dia);
+    for (const api of apis) {
+      const x = H[api]?.[i];
+      if (!existe(x)) continue;
+      if (dia > hoje + 1) guardarFutura(dia, hora, api, WN3, x);
+      else guardar(D, dia, hora, api, WN3, 0, x);
+      if (antecedencia < 1 || antecedencia > 7) continue;
+      guardar(D, dia, hora, api, WN3, antecedencia, x);
+      n++;
+    }
+  }
+  console.log(`WeatherNext 3: ${n} valores guardados para os próximos dias`);
+}
+
+/**
+ * Máxima, mínima e chuva que a rodada atual de cada modelo prevê para hoje e os próximos 7 dias.
+ * Usa o que acabou de ser coletado. Modelo que não respondeu agora ou com rodada velha fica de fora.
+ */
+export async function proximosDias(hoje, { horas }, responderam) {
+  const dias = Array.from({ length: 8 }, () => ({ max: {}, min: {}, mm: {} }));
+  const serieDe = async (dia, api, modelo) =>
+    futuras.get(dia)?.[api]?.[modelo]?.[0] ?? (await abrir(dia)).v[api]?.[modelo]?.[0] ?? [];
+  for (const { id } of MODELOS) {
+    if (!responderam.has(id)) continue;
+    if (existe(horas[id]) && AGORA_H - horas[id] > RODADA_VELHA) {
+      aviso(`${id}: rodada com mais de ${RODADA_VELHA} h, fora da combinada`);
+      continue;
+    }
+    for (let k = 0; k < 8; k++) {
+      const temps = (await serieDe(hoje + k, 'temperature_2m', id)).filter(existe);
+      // a chuva de cada hora é a da hora que terminou: o dia vai da 1h à meia-noite
+      const chuvas = [
+        ...(await serieDe(hoje + k, 'precipitation', id)).slice(1),
+        (await serieDe(hoje + k + 1, 'precipitation', id))[0],
+      ].filter(existe);
+      if (temps.length >= 22) {
+        dias[k].max[id] = Math.max(...temps);
+        dias[k].min[id] = Math.min(...temps);
+      }
+      if (chuvas.length >= 22) dias[k].mm[id] = chuvas.reduce((s, x) => s + x, 0);
+    }
+  }
+  return dias;
+}

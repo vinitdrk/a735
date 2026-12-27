@@ -1,71 +1,264 @@
-// Reanálise ERA5 do Open-Meteo no ponto da A735, guardada por ano em dados/era5/<ano>.json
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+// Reanálise ERA5 do Open-Meteo no ponto da A735: fica guardada como veio em dados/era5/<ano>.json
+// e, ajustada à estação, completa as horas que ela não mediu.
+import { mkdir, writeFile } from 'node:fs/promises';
+import { COL, ESTACAO, N_COLUNAS } from '../site/js/config.js';
+import { FUSO } from '../site/js/tempo.js';
+import { AGORA, aviso, buscarJson, lerJson, semTempo } from './util.mjs';
 
-export const COLUNAS = ['temperature_2m', 'dew_point_2m', 'relative_humidity_2m', 'surface_pressure', 'wind_speed_10m', 'wind_direction_10m', 'wind_gusts_10m', 'shortwave_radiation', 'precipitation'];
-const FONTE = process.env.ERA_BASE || 'https://archive-api.open-meteo.com', ATRASO = 5; // o ERA5 sai uns 5 dias depois
-const espera = ms => new Promise(r => setTimeout(r, ms)), iso = ms => new Date(ms).toISOString().slice(0, 10);
+// prettier-ignore
+export const COLUNAS = [
+  'temperature_2m', 'dew_point_2m', 'relative_humidity_2m', 'surface_pressure', 'wind_speed_10m',
+  'wind_direction_10m', 'wind_gusts_10m', 'shortwave_radiation', 'precipitation',
+];
+const PASTA = 'dados/era5';
+const FONTE = process.env.ERA_BASE || 'https://archive-api.open-meteo.com';
+/** O ERA5 sai uns 5 dias depois. */
+const ATRASO = 5;
+const CONFERIR_A_CADA = 20 * 36e5;
+const data = (ms) => new Date(ms).toISOString().slice(0, 10);
 
-async function pedir(est, a, b) {
-  const u = `${FONTE}/v1/archive?latitude=${est.lat}&longitude=${est.lon}&elevation=${est.alt}&start_date=${a}&end_date=${b}&hourly=${COLUNAS.join(',')}&models=era5_seamless&timeformat=unixtime`;
-  for (let t = 0; ; t++) {
-    let r, j; try { r = await fetch(u, { signal: AbortSignal.timeout(180e3) }); j = await r.json().catch(() => null) } catch (e) { if (t >= 3) throw e; await espera(5e3 * (t + 1)); continue }
-    if (r.ok && j?.hourly) return j.hourly;
-    if ((r.status < 500 && r.status !== 429) || t >= 3) throw Error(j?.reason || `resposta ${r.status}`);
-    await espera(Math.min(120e3, 1e3 * (+r.headers.get('retry-after') || 40 * (t + 1))));
+const pedir = async (parametros, valido) => {
+  const ponto = `latitude=${ESTACAO.lat}&longitude=${ESTACAO.lon}&elevation=${ESTACAO.alt}&models=era5_seamless`;
+  return (await buscarJson(`${FONTE}/v1/archive?${ponto}&${parametros}`, { limite: 180e3, valido })).json;
+};
+
+/** Completa os arquivos: ano fechado uma vez só; no ano corrente (e no anterior, em janeiro), só o que falta. */
+export async function atualizarEra() {
+  await mkdir(PASTA, { recursive: true });
+  const hoje = Math.floor(AGORA / 864e5);
+  const anos = [];
+  for (let ano = ESTACAO.fundacao; ano <= new Date(AGORA).getUTCFullYear(); ano++) {
+    const caminho = `${PASTA}/${ano}.json`;
+    const t0 = Date.UTC(ano, 0, 1) / 36e5;
+    const fim = Date.UTC(ano + 1, 0, 1) / 36e5;
+    const A = await lerJson(caminho, { t0, visto: 0, ate: t0 - 1, v: COLUNAS.map(() => []) });
+    anos.push(A);
+    const temNovidade = A.ate < fim - 1 && (hoje - ATRASO) * 24 + 23 > A.ate && AGORA - A.visto > CONFERIR_A_CADA;
+    if (!temNovidade || semTempo()) continue;
+    try {
+      // volta 3 dias porque as últimas horas costumam ser revistas
+      const a = Math.max(t0, A.ate - 72);
+      const b = Math.min(fim - 1, hoje * 24 - 1);
+      const periodo = `start_date=${data(a * 36e5)}&end_date=${data(b * 36e5)}`;
+      const { hourly: H } = await pedir(`${periodo}&hourly=${COLUNAS.join(',')}&timeformat=unixtime`, (j) => j?.hourly);
+      COLUNAS.forEach((nome, k) =>
+        H[nome].forEach((x, i) => {
+          if (x != null) A.v[k][H.time[i] / 3600 - t0] = x;
+        }),
+      );
+      const n = A.v[0].length;
+      A.v = A.v.map((v) => Array.from({ length: n }, (_, i) => v[i] ?? null));
+      A.ate = t0 - 1 + n;
+      A.visto = AGORA;
+      const series = A.v.map((v) => JSON.stringify(v)).join(',\n');
+      await writeFile(caminho, `{"t0":${A.t0},"visto":${A.visto},"ate":${A.ate},"v":[\n${series}\n]}\n`);
+      console.log(`ERA5 ${ano}: até ${data(A.ate * 36e5)}`);
+    } catch (e) {
+      aviso(`ERA5 ${ano}: ${e.message}`);
+    }
+  }
+  return anos;
+}
+
+/** Normal de 1991 a 2020 no ponto da estação: por mês, [máxima média, mínima média, chuva]. Busca uma vez e guarda. */
+export async function normalEra() {
+  const caminho = `${PASTA}/normal-1991-2020.json`;
+  const guardada = await lerJson(caminho, null);
+  if (guardada || process.env.SEM_NORMAL) return guardada;
+  try {
+    const { daily: D } = await pedir(
+      'start_date=1991-01-01&end_date=2020-12-31&daily=temperature_2m_max,temperature_2m_min,precipitation_sum&timezone=America%2FSao_Paulo',
+      (j) => j?.daily,
+    );
+    const meses = Array.from({ length: 12 }, () => ({ max: 0, min: 0, dias: 0, chuva: 0 }));
+    D.time.forEach((dia, i) => {
+      const m = meses[+dia.slice(5, 7) - 1];
+      if (D.temperature_2m_max[i] == null || D.temperature_2m_min[i] == null) return;
+      m.max += D.temperature_2m_max[i];
+      m.min += D.temperature_2m_min[i];
+      m.chuva += D.precipitation_sum[i] ?? 0;
+      m.dias++;
+    });
+    const normal = meses.map((m) => [m.max / m.dias, m.min / m.dias, m.chuva / 30].map((x) => +x.toFixed(2)));
+    await writeFile(caminho, `${JSON.stringify(normal)}\n`);
+    return normal;
+  } catch (e) {
+    aviso(`normal do ERA5: ${e.message}`);
+    return null;
   }
 }
-/* completa os arquivos: anos fechados uma vez; no ano corrente (e no anterior, em janeiro) só o que falta */
-export async function atualizarEra(est, agora, desde, aviso = console.log) {
-  await mkdir('dados/era5', { recursive: true }); const hoje = Math.floor(agora / 864e5), saida = {};
-  for (let ano = desde; ano <= new Date(agora).getUTCFullYear(); ano++) {
-    const arq = `dados/era5/${ano}.json`, t0 = Date.UTC(ano, 0, 1) / 36e5, fim = Date.UTC(ano + 1, 0, 1) / 36e5;
-    let A = null; try { A = JSON.parse(await readFile(arq, 'utf8')) } catch { }
-    A ??= { t0, visto: 0, ate: t0 - 1, v: COLUNAS.map(() => []) };
-    if (A.ate < fim - 1 && (hoje - ATRASO) * 24 + 23 > A.ate && agora - A.visto > 20 * 36e5) try {
-      const a = Math.max(t0, A.ate - 72), b = Math.min(fim - 1, hoje * 24 - 1), H = await pedir(est, iso(a * 36e5), iso(b * 36e5));
-      COLUNAS.forEach((c, k) => H[c].forEach((x, i) => { if (x != null) A.v[k][H.time[i] / 3600 - t0] = x }));
-      A.ate = t0 - 1 + A.v[0].length; A.visto = agora; for (const v of A.v) for (let i = 0; i < A.v[0].length; i++) v[i] ??= null;
-      await writeFile(arq, `{"t0":${A.t0},"visto":${A.visto},"ate":${A.ate},"v":[\n${A.v.map(v => JSON.stringify(v)).join(',\n')}\n]}\n`); console.log(`ERA5 ${ano}: até ${iso(A.ate * 36e5)}`);
-    } catch (e) { aviso(`ERA5 ${ano}: ${e.message}`) }
-    saida[ano] = A;
+
+/* ---------- ajuste à estação ---------- */
+
+/** NaN marca buraco: é o único valor diferente dele mesmo. */
+const tem = (x) => x === x;
+
+/** De onde sai cada medida da estação no ERA5: [coluna da estação, coluna do ERA5, fator de unidade, modo]. */
+const DIFERENCA = 'diferença'; // soma o desvio médio
+const RAZAO = 'razão'; // multiplica pela razão média: vento, rajada e radiação não podem ficar negativos
+const CRU = 'cru'; // a chuva entra como está
+// prettier-ignore
+const ORIGEM = [
+  [COL.temp, 0, 1, DIFERENCA], [COL.tempMax, 0, 1, DIFERENCA], [COL.tempMin, 0, 1, DIFERENCA],
+  [COL.umidade, 2, 1, DIFERENCA], [COL.orvalho, 1, 1, DIFERENCA], [COL.pressao, 3, 1, DIFERENCA],
+  [COL.vento, 4, 1 / 3.6, RAZAO], [COL.rajada, 6, 1 / 3.6, RAZAO], [COL.radiacao, 7, 3.6, RAZAO], [COL.chuva, 8, 1, CRU],
+];
+const PISO = [-6, -6, -6, 4, -25, 900, 0, 0, 0, 0, 0];
+const TETO = [46, 46, 46, 100, 32, 1000, 60, 360, 70, 5000, 150];
+const MINIMO_DE_DIAS = 15;
+
+/** Desvio médio entre a estação e o ERA5 nos dias vizinhos que têm os dois. */
+function desvioMedio(estacao, era, vizinhos) {
+  let soma = 0;
+  let peso = 0;
+  for (const [j, w] of vizinhos)
+    if (tem(estacao[j]) && tem(era[j])) {
+      soma += w * (estacao[j] - era[j]);
+      peso += w;
+    }
+  return peso > 0 ? soma / peso : null;
+}
+
+/** Junta as horas de cada dia (da 1h à meia-noite, como na estação). Com menos de 20 horas o dia fica vazio. */
+function porDia(serie, nd, f, reserva) {
+  const saida = new Float32Array(nd).fill(NaN);
+  for (let d = 0; d < nd; d++) {
+    let valor = NaN;
+    let n = 0;
+    for (let i = d * 24 + 1; i <= d * 24 + 24; i++) {
+      const x = tem(serie[i]) || !reserva ? serie[i] : reserva[i];
+      if (!tem(x)) continue;
+      valor = n ? f(valor, x) : x;
+      n++;
+    }
+    if (n >= 20) saida[d] = valor;
   }
   return saida;
 }
 
-/* Completa os buracos da estação com o ERA5 ajustado a ela.
-   O ajuste é o desvio médio entre a A735 e o ERA5 na mesma hora do dia, nos dias que têm os dois. Pesa mais quem está
-   na mesma época do ano (desvio de 20 dias) e nos anos próximos. Vento, rajada e radiação usam razão; a chuva entra como está. */
-const FUSO = 3, COL = [[0, 0, 1], [1, 0, 1], [2, 0, 1], [3, 2, 1], [4, 1, 1], [5, 3, 1], [6, 4, 1 / 3.6, 'razao'], [8, 6, 1 / 3.6, 'razao'], [9, 7, 3.6, 'razao'], [10, 8, 1, 'cru']];
-const PISO = [-6, -6, -6, 4, -25, 900, 0, 0, 0, 0, 0], TETO = [46, 46, 46, 100, 32, 1000, 60, 360, 70, 5000, 150];
-export function completar(lista, eras, desdeDia, r1 = x => +x.toFixed(1)) {
-  const anos = Object.values(eras).filter(a => a.v[0].length); if (!anos.length || !lista.length) return null;
-  const h0 = anos[0].t0, d0 = Math.ceil((h0 - FUSO) / 24), nd = Math.floor((anos.at(-1).ate + 1 - FUSO) / 24) - d0, base = d0 * 24 + FUSO;
-  const E = COLUNAS.map(() => new Float32Array(nd * 24 + 24).fill(NaN)), S = Array.from({ length: 11 }, () => new Float32Array(nd * 24 + 24).fill(NaN));
-  for (const a of anos) a.v.forEach((v, k) => v.forEach((x, i) => { const j = a.t0 + i - base; if (x != null && j >= 0 && j < E[k].length) E[k][j] = x }));
-  for (const [h, r] of lista) { const j = h - base; if (j >= 0 && j < S[0].length) for (let c = 0; c < 11; c++) if (r[c] != null) S[c][j] = r[c] }
-  const ini = Math.max(0, Math.floor((lista[0][0] - base) / 24) + 1), vizinhos = (d, fora = 0) => { // dias de treino e pesos
-    const o = []; for (let an = -6; an <= 6; an++) { const c = Math.round(d + an * 365.25); for (let j = Math.max(ini, c - 60); j <= Math.min(nd - 1, c + 60); j++) if (Math.abs(j - d) > fora) o.push([j, Math.exp(-.5 * ((j - d - an * 365.25) / 20) ** 2 - Math.abs(an) / 1.5)]) } return o };
-  // hora a hora, para comparar com as previsões
-  const horas = {}; let nh = 0;
-  for (let d = Math.max(ini, desdeDia - d0); d < nd; d++) {
-    const falta = COL.map(([c, e]) => { const hs = []; for (let i = 0; i < 24; i++) { const j = d * 24 + i, x = E[e][j]; if (S[c][j] !== S[c][j] && x === x && !(c === 9 && x <= 0)) hs.push(i) } return hs });
-    if (!falta.some(f => f.length)) continue; const viz = vizinhos(d), R = Array.from({ length: 24 }, () => Array(11).fill(null));
-    COL.forEach(([c, e, k, modo], q) => { for (const i of falta[q]) {
-      let x = E[e][d * 24 + i] * k;
-      if (modo !== 'cru') { let a = 0, b = 0, n = 0; for (const [j, w] of viz) { const s = S[c][j * 24 + i], y = E[e][j * 24 + i] * k; if (s === s && y === y) { if (modo) { a += w * s; b += w * y } else { a += w * (s - y); b += w } n++ } } if (n < 15 || !(b > 0)) continue; x = modo ? x * a / b : x + a / b }
-      R[i][c] = r1(Math.min(TETO[c], Math.max(PISO[c], x))) } });
-    R.forEach((r, i) => { if (!r.some(x => x != null)) return; const j = d * 24 + i, T = r[0] ?? (S[0][j] === S[0][j] ? S[0][j] : null);
-      if (T != null) { if (r[1] != null) r[1] = Math.max(r[1], T); if (r[2] != null) r[2] = Math.min(r[2], T); if (r[4] != null) r[4] = Math.min(r[4], T) }
-      const h = base + j; (horas[new Date(h * 36e5).getUTCFullYear()] ??= []).push([h, ...r]); nh++ });
+/**
+ * Completa os buracos da estação com o ERA5 ajustado a ela. O ajuste é o desvio médio entre os dois na mesma hora do dia,
+ * nos dias que têm ambos. Pesa mais quem está na mesma época do ano (desvio de 20 dias) e nos anos próximos.
+ * @param lista medições em ordem: [[hora, [11 medidas]], …]
+ * @param eras o que atualizarEra devolve
+ * @param desdeDia a partir de quando interessam as horas (o começo das previsões)
+ */
+export function completar(lista, eras, desdeDia) {
+  const anos = eras.filter((a) => a.v[0].length);
+  if (!anos.length || !lista.length) return null;
+  const d0 = Math.ceil((anos[0].t0 + FUSO) / 24);
+  const nd = Math.floor((anos.at(-1).ate + 1 + FUSO) / 24) - d0;
+  const base = d0 * 24 - FUSO; // hora do primeiro valor das tabelas abaixo
+  const tabela = () => new Float32Array(nd * 24 + 24).fill(NaN);
+
+  const E = COLUNAS.map(tabela);
+  for (const a of anos)
+    a.v.forEach((v, k) =>
+      v.forEach((x, i) => {
+        const j = a.t0 + i - base;
+        if (x != null && j >= 0 && j < E[k].length) E[k][j] = x;
+      }),
+    );
+  const S = Array.from({ length: N_COLUNAS }, tabela);
+  for (const [hora, r] of lista) {
+    const j = hora - base;
+    if (j >= 0 && j < S[0].length) for (let c = 0; c < N_COLUNAS; c++) if (r[c] != null) S[c][j] = r[c];
   }
-  // máxima, mínima e chuva de cada dia, para a climatologia (horas +1 a +24, como na estação)
-  const dia = (A, B, f) => { const o = new Float32Array(nd).fill(NaN); for (let d = 0; d < nd; d++) { let v = NaN, n = 0; for (let i = 1; i <= 24; i++) { let x = A[d * 24 + i]; if (x !== x && B) x = B[d * 24 + i]; if (x === x) { v = n ? f(v, x) : x; n++ } } if (n >= 20) o[d] = v } return o };
-  const soma = (a, b) => a + b, ex = dia(E[0], null, Math.max), en = dia(E[0], null, Math.min), ec = dia(E[8], null, soma), sx = dia(S[1], S[0], Math.max), sn = dia(S[2], S[0], Math.min), sc = dia(S[10], null, soma), dias = new Map;
-  for (let d = ini; d < nd; d++) { if (sx[d] === sx[d] && sc[d] === sc[d]) continue; const o = [null, null, null], viz = sx[d] === sx[d] ? null : vizinhos(d);
-    if (viz) [[sx, ex], [sn, en]].forEach(([s, e], k) => { let a = 0, b = 0; for (const [j, w] of viz) if (s[j] === s[j] && e[j] === e[j]) { a += w * (s[j] - e[j]); b += w } if (b > 0 && e[d] === e[d]) o[k] = e[d] + a / b });
-    if (sc[d] !== sc[d] && ec[d] === ec[d]) o[2] = ec[d]; if (o.some(x => x != null)) dias.set(d + d0, o) }
-  // régua diária da previsão combinada: ERA5 ajustado sem olhar os 8 dias vizinhos, como se a estação não tivesse medido
-  const p0 = Math.max(ini, desdeDia - d0), n = nd - p0, era = { max: Array(n).fill(NaN), min: Array(n).fill(NaN) };
-  for (let d = p0; d < nd; d++) { const viz = vizinhos(d, 8); [[sx, ex, era.max], [sn, en, era.min]].forEach(([s, e, o]) => { let a = 0, b = 0; for (const [j, w] of viz) if (s[j] === s[j] && e[j] === e[j]) { a += w * (s[j] - e[j]); b += w } if (b > 0 && e[d] === e[d]) o[d - p0] = e[d] + a / b }) }
-  return { horas, dias, ate: anos.at(-1).ate, nh, diario: { d0: p0 + d0, era } };
+
+  const primeiroMedido = Math.max(0, Math.floor((lista[0][0] - base) / 24) + 1);
+  /** Dias de treino e pesos: até 60 dias em volta da mesma data, 6 anos para cada lado. Com "ate", só dias anteriores a ele. */
+  const vizinhos = (d, ate = Infinity) => {
+    const saida = [];
+    for (let ano = -6; ano <= 6; ano++) {
+      const centro = Math.round(d + ano * 365.25);
+      for (let j = Math.max(primeiroMedido, centro - 60); j <= Math.min(nd - 1, centro + 60, ate); j++) {
+        saida.push([j, Math.exp(-0.5 * ((j - d - ano * 365.25) / 20) ** 2 - Math.abs(ano) / 1.5)]);
+      }
+    }
+    return saida;
+  };
+
+  /** Valor do ERA5 ajustado para a coluna c na hora i do dia d. */
+  const ajustar = ([c, e, fator, modo], d, i, viz) => {
+    const x = E[e][d * 24 + i] * fator;
+    if (modo === CRU) return x;
+    let a = 0;
+    let b = 0;
+    let n = 0;
+    for (const [j, w] of viz) {
+      const s = S[c][j * 24 + i];
+      const y = E[e][j * 24 + i] * fator;
+      if (!tem(s) || !tem(y)) continue;
+      a += w * (modo === RAZAO ? s : s - y);
+      b += modo === RAZAO ? w * y : w;
+      n++;
+    }
+    if (n < MINIMO_DE_DIAS || !(b > 0)) return null;
+    return modo === RAZAO ? (x * a) / b : x + a / b;
+  };
+
+  // hora a hora, para comparar com as previsões
+  const horas = [];
+  for (let d = Math.max(primeiroMedido, desdeDia - d0); d < nd; d++) {
+    let viz = null;
+    const leituras = Array.from({ length: 24 }, () => Array(N_COLUNAS).fill(null));
+    for (const origem of ORIGEM) {
+      const [c, e] = origem;
+      for (let i = 0; i < 24; i++) {
+        const j = d * 24 + i;
+        const era = E[e][j];
+        if (tem(S[c][j]) || !tem(era) || (c === COL.radiacao && era <= 0)) continue;
+        viz ??= vizinhos(d);
+        const x = ajustar(origem, d, i, viz);
+        if (x !== null) leituras[i][c] = +Math.min(TETO[c], Math.max(PISO[c], x)).toFixed(1);
+      }
+    }
+    leituras.forEach((r, i) => {
+      if (r.every((x) => x === null)) return;
+      const j = d * 24 + i;
+      // a tabela é de 32 bits: sem arredondar, 26,1 voltaria como 26,10000038
+      const temp = r[COL.temp] ?? (tem(S[COL.temp][j]) ? +S[COL.temp][j].toFixed(1) : null);
+      if (temp !== null) {
+        if (r[COL.tempMax] !== null) r[COL.tempMax] = Math.max(r[COL.tempMax], temp);
+        if (r[COL.tempMin] !== null) r[COL.tempMin] = Math.min(r[COL.tempMin], temp);
+        if (r[COL.orvalho] !== null) r[COL.orvalho] = Math.min(r[COL.orvalho], temp);
+      }
+      horas.push([base + j, r]);
+    });
+  }
+
+  // máxima, mínima e chuva dos dias incompletos, para a climatologia
+  const soma = (a, b) => a + b;
+  const era = { max: porDia(E[0], nd, Math.max), min: porDia(E[0], nd, Math.min), chuva: porDia(E[8], nd, soma) };
+  const est = {
+    max: porDia(S[COL.tempMax], nd, Math.max, S[COL.temp]),
+    min: porDia(S[COL.tempMin], nd, Math.min, S[COL.temp]),
+    chuva: porDia(S[COL.chuva], nd, soma),
+  };
+  const dias = new Map();
+  for (let d = primeiroMedido; d < nd; d++) {
+    if (tem(est.max[d]) && tem(est.chuva[d])) continue;
+    const dia = [null, null, null];
+    if (!tem(est.max[d])) {
+      const viz = vizinhos(d);
+      ['max', 'min'].forEach((v, k) => {
+        const desvio = desvioMedio(est[v], era[v], viz);
+        if (desvio !== null && tem(era[v][d])) dia[k] = era[v][d] + desvio;
+      });
+    }
+    if (!tem(est.chuva[d]) && tem(era.chuva[d])) dia[2] = era.chuva[d];
+    if (dia.some((x) => x !== null)) dias.set(d + d0, dia);
+  }
+
+  // régua diária da previsão combinada: ERA5 ajustado só com medições de mais de uma semana antes, como na vida real
+  const p0 = Math.max(primeiroMedido, desdeDia - d0);
+  const regua = { max: Array(nd - p0).fill(NaN), min: Array(nd - p0).fill(NaN) };
+  for (let d = p0; d < nd; d++) {
+    const viz = vizinhos(d, d - 9);
+    for (const v of ['max', 'min']) {
+      const desvio = desvioMedio(est[v], era[v], viz);
+      if (desvio !== null && tem(era[v][d])) regua[v][d - p0] = era[v][d] + desvio;
+    }
+  }
+  return { horas, dias, ate: anos.at(-1).ate, diario: { d0: p0 + d0, era: regua } };
 }

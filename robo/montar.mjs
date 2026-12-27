@@ -1,0 +1,205 @@
+// Monta a pasta _site/, que vai para o GitHub Pages.
+// Os dados saem divididos por mês e com uma impressão digital no nome: o navegador só baixa de novo o que mudou.
+import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { ANTECEDENCIAS, APIS, FORMATO, INICIO_PREVISOES, MODELOS, N_COLUNAS, VERSAO, WN3 } from '../site/js/config.js';
+import { existe } from '../site/js/numeros.js';
+import { compactar, escalaDe } from '../site/js/pacote.js';
+import { deIso, diaDe, inicioDoDia, mesDe, mesesEntre, primeiroDia } from '../site/js/tempo.js';
+import { climatologia } from './clima.mjs';
+import { diasGuardados } from './previsoes.mjs';
+import { previsaoPropria } from './propria.mjs';
+import { AGORA, aviso, impressao, lerJson } from './util.mjs';
+
+const SAIDA = '_site';
+const NOSSOS = new Set(MODELOS.map((m) => m.id));
+
+/** Grava um JSON com a impressão no nome e devolve a impressão. */
+async function publicar(nome, objeto) {
+  const texto = JSON.stringify(objeto);
+  const marca = impressao(texto);
+  await writeFile(`${SAIDA}/dados/${nome}.${marca}.json`, texto);
+  return marca;
+}
+
+/* ---------- previsões ---------- */
+
+/** Reúne os dias guardados em meses: { variável: { mês: { t0, d: { modelo: { antecedência: [...] } } } } } */
+async function reunirMeses(futuras) {
+  const meses = {};
+  const inicioWN3 = {};
+  const incluir = (dia, v) => {
+    const mes = mesDe(dia);
+    const dia1 = primeiroDia(mes);
+    for (const [api, modelos] of Object.entries(v))
+      for (const [modelo, antecedencias] of Object.entries(modelos)) {
+        if (!NOSSOS.has(modelo)) continue; // os aposentados ficam guardados, mas fora do site
+        for (const [l, horas] of Object.entries(antecedencias)) {
+          const M = ((meses[api] ??= {})[mes] ??= { t0: inicioDoDia(dia1), d: {} });
+          const serie = ((M.d[modelo] ??= {})[l] ??= []);
+          horas.forEach((x, i) => {
+            if (!existe(x)) return;
+            serie[(dia - dia1) * 24 + i] = x;
+            if (modelo === WN3 && api === 'temperature_2m')
+              inicioWN3[l] = Math.min(inicioWN3[l] ?? Infinity, inicioDoDia(dia) + i);
+          });
+        }
+      }
+  };
+  for await (const [dia, D] of diasGuardados()) incluir(dia, D.v);
+  for (const [dia, v] of futuras) incluir(dia, v);
+  return { meses, inicioWN3 };
+}
+
+/**
+ * Um arquivo por variável, mês e antecedência: a página baixa só a que está na tela.
+ * Os 8 arquivos do mês levam a mesma impressão, o que deixa o índice pequeno.
+ */
+async function publicarPrevisoes(meses) {
+  const marcas = {};
+  for (const api of APIS) {
+    marcas[api] = {};
+    await mkdir(`${SAIDA}/dados/${api}`, { recursive: true });
+    for (const [mes, { t0, d }] of Object.entries(meses[api] || {})) {
+      const textos = ANTECEDENCIAS.map((l) => {
+        const series = Object.fromEntries(
+          Object.entries(d)
+            .filter(([, ls]) => ls[l])
+            .map(([modelo, ls]) => [modelo, ls[l]]),
+        );
+        const escala = escalaDe(Object.values(series));
+        return JSON.stringify({
+          t0,
+          escala,
+          d: Object.fromEntries(Object.entries(series).map(([modelo, x]) => [modelo, compactar(x, escala)])),
+        });
+      });
+      const marca = impressao(textos.join());
+      await Promise.all(textos.map((texto, l) => writeFile(`${SAIDA}/dados/${api}/${mes}-${l}.${marca}.json`, texto)));
+      marcas[api][mes] = marca;
+    }
+  }
+  return marcas;
+}
+
+/* ---------- medições ---------- */
+
+/** Um arquivo por mês, em colunas: "medido" é a estação; "era5" só tem o que ela não mediu. */
+async function publicarMedicoes(lista, horasEra) {
+  await mkdir(`${SAIDA}/dados/obs`, { recursive: true });
+  const inicio = primeiroDia(mesDe(deIso(INICIO_PREVISOES) - 10)); // um mês a mais, para a persistência dos primeiros dias
+  const porMes = {};
+  const incluir = (fonte, hora, r) => {
+    const dia = diaDe(hora);
+    if (dia < inicio) return;
+    const mes = mesDe(dia);
+    const M = (porMes[mes] ??= { t0: inicioDoDia(primeiroDia(mes)), medido: null, era5: null });
+    M[fonte] ??= Array.from({ length: N_COLUNAS }, () => []);
+    r.forEach((x, c) => {
+      if (existe(x)) M[fonte][c][hora - M.t0] = x;
+    });
+  };
+  for (const [hora, r] of lista) incluir('medido', hora, r);
+  for (const [hora, r] of horasEra) incluir('era5', hora, r);
+  const marcas = {};
+  for (const [mes, { t0, medido, era5 }] of Object.entries(porMes)) {
+    const pacote = (colunas) => colunas && colunas.map((c) => ({ e: escalaDe([c]), v: compactar(c, escalaDe([c])) }));
+    marcas[mes] = await publicar(`obs/${mes}`, { t0, medido: pacote(medido), era5: pacote(era5) });
+  }
+  return marcas;
+}
+
+/** Última hora medida de cada coluna, para o site dizer desde quando um sensor está mudo. */
+function ultimasMedidas(lista) {
+  const ultimas = Array(N_COLUNAS).fill(null);
+  for (const [hora, r] of lista)
+    r.forEach((x, c) => {
+      if (x !== null) ultimas[c] = hora;
+    });
+  return ultimas;
+}
+
+/* ---------- página ---------- */
+
+/** Copia o código para uma pasta com a impressão do conteúdo: versões diferentes nunca se misturam no navegador. */
+async function publicarCodigo() {
+  const partes = ['estilo.css', 'js', 'fontes'];
+  const soma = createHash('sha256');
+  for (const nome of await arquivosDe('site', partes)) soma.update(nome).update(await readFile(`site/${nome}`));
+  const pasta = `a/${soma.digest('hex').slice(0, 8)}`;
+  for (const parte of partes) await cp(`site/${parte}`, `${SAIDA}/${pasta}/${parte}`, { recursive: true });
+  for (const parte of ['icones', 'manifest.webmanifest', 'sw.js'])
+    await cp(`site/${parte}`, `${SAIDA}/${parte}`, { recursive: true });
+  return pasta;
+}
+async function arquivosDe(raiz, partes) {
+  const lista = [];
+  for (const parte of partes) {
+    if (parte.includes('.')) lista.push(parte);
+    else for (const nome of (await readdir(`${raiz}/${parte}`)).sort()) lista.push(`${parte}/${nome}`);
+  }
+  return lista;
+}
+
+/** Aponta a página para a pasta do código e embute o índice dos dados, que economiza uma ida ao servidor. */
+export function prepararPagina(html, pasta, indice) {
+  const embutido = JSON.stringify(indice).replace(/</g, '\\u003c');
+  return html
+    .replace(/(href|src)="(estilo\.css|js\/|fontes\/)/g, `$1="${pasta}/$2`)
+    .replace(/(<script id="indice"[^>]*>)[^<]*(<\/script>)/, (_, abre, fecha) => abre + embutido + fecha);
+}
+
+/* ---------- tudo junto ---------- */
+
+export async function montar({ lista, hoje, eras, era5, normalEra, prox, rodadas, futuras }) {
+  await rm(SAIDA, { recursive: true, force: true });
+  await mkdir(`${SAIDA}/dados`, { recursive: true });
+
+  const { meses, inicioWN3 } = await reunirMeses(futuras);
+  // a combinação lê as séries antes de elas serem compactadas
+  const arquivos = {};
+  try {
+    const { previsao, combinada } = await previsaoPropria({
+      meses: meses.temperature_2m || {},
+      lista,
+      hoje,
+      era5,
+      prox,
+      rodadas,
+    });
+    arquivos.previsao = await publicar('previsao', previsao);
+    const compactas = Object.fromEntries(
+      Object.entries(combinada.serie).map(([v, series]) => [v, series.map((s) => compactar(s, 10))]),
+    );
+    // para os próximos dias vale a previsão de agora: [dia, máxima, mínima]
+    const proximos = previsao.prox.map((p) => [deIso(p.dia), p.max?.v ?? null, p.min?.v ?? null]);
+    arquivos.combinada = await publicar('combinada', { d0: combinada.d0, escala: 10, serie: compactas, proximos });
+  } catch (e) {
+    aviso(`previsão combinada: ${e.message}`);
+  }
+  Object.assign(arquivos, await publicarPrevisoes(meses));
+  arquivos.obs = await publicarMedicoes(lista, era5?.horas || []);
+  arquivos.estacao = await publicar('estacao', climatologia({ lista, extras: era5?.dias, eras, normalEra }));
+
+  const indice = {
+    formato: FORMATO,
+    versao: VERSAO,
+    geradoEm: AGORA,
+    coletadoEm: (await lerJson('dados/estado.json', {})).coletadoEm || null,
+    ate: hoje + (futuras.size ? 7 : 1),
+    obsDe: lista[0]?.[0] ?? null,
+    obsAte: lista.at(-1)?.[0] ?? null,
+    ultimas: ultimasMedidas(lista),
+    eraAte: era5?.ate ?? null,
+    inicioWN3,
+    repo: process.env.GITHUB_REPOSITORY || '',
+    arquivos,
+  };
+  await writeFile(`${SAIDA}/dados/indice.json`, JSON.stringify(indice));
+  const pasta = await publicarCodigo();
+  await writeFile(`${SAIDA}/index.html`, prepararPagina(await readFile('site/index.html', 'utf8'), pasta, indice));
+  const comPrevisao = mesesEntre(deIso(INICIO_PREVISOES), hoje).filter((m) => meses.temperature_2m?.[m]).length;
+  console.log(
+    `site montado: ${comPrevisao} meses de previsões, ${lista.length} horas medidas, ${era5?.horas.length ?? 0} completadas pelo ERA5`,
+  );
+}

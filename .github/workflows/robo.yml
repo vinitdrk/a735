@@ -28,6 +28,10 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      # só quando alguém mexe no repositório: código com defeito não chega ao site, e a coleta agendada não depende disto
+      - name: Testar o código
+        if: github.event_name == 'push'
+        run: npm test
       - name: Coletar previsões e montar o site
         run: node robo/robo.mjs
       - name: Guardar os dados no repositório
@@ -37,8 +41,12 @@ jobs:
           git add dados
           git diff --cached --quiet && exit 0
           git commit -q -m "Dados de $(TZ=America/Sao_Paulo date '+%d/%m/%Y %H:%M')"
-          git pull -q --rebase
-          git push -q
+          # se alguém enviou um arquivo no meio da coleta, junta e tenta de novo
+          for tentativa in 1 2 3; do
+            git pull -q --rebase && git push -q && exit 0
+            sleep 5
+          done
+          exit 1
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site

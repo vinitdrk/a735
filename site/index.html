@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Validação · A735</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Quais modelos de previsão do tempo mais acertam em José Bonifácio (SP): previsões arquivadas do Open-Meteo contra as medições da estação A735 do INMET.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111315" media="(prefers-color-scheme: dark)">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://*.open-meteo.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="icones/icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icones/icone-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preload" href="fontes/condensada-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fontes/barlow-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="estilo.css">
+<link rel="modulepreload" href="js/app.js">
+<link rel="modulepreload" href="js/config.js">
+<link rel="modulepreload" href="js/tempo.js">
+<link rel="modulepreload" href="js/numeros.js">
+<link rel="modulepreload" href="js/pacote.js">
+<link rel="modulepreload" href="js/estado.js">
+<link rel="modulepreload" href="js/dados.js">
+<link rel="modulepreload" href="js/contas.js">
+<link rel="modulepreload" href="js/pagina.js">
+<link rel="modulepreload" href="js/cores.js">
+<link rel="modulepreload" href="js/dica.js">
+<link rel="modulepreload" href="js/faixas.js">
+<link rel="modulepreload" href="js/curvas.js">
+<link rel="modulepreload" href="js/validacao.js">
+<link rel="modulepreload" href="js/resposta.js">
+<script type="module" src="js/app.js"></script>
+<script id="indice" type="application/json"></script>
+</head>
+<body>
+
+<a class="pular" href="#conteudo">Pular para o conteúdo</a>
+
+<header class="topo">
+  <div class="largura">
+    <p class="marca"><strong>A735</strong> José Bonifácio</p>
+    <nav aria-label="Seções">
+      <a href="#validacao">Validação</a>
+      <a href="#previsao">Previsão</a>
+      <a href="#climatologia">Climatologia</a>
+    </nav>
+  </div>
+</header>
+
+<div class="alerta" id="alerta" role="status" hidden>
+  <p class="largura"><strong id="alerta-t"></strong> <span id="alerta-p"></span> <a id="alerta-a" href="https://github.com/" target="_blank" rel="noopener">Ver no GitHub</a></p>
+</div>
+<noscript><p class="largura espera">Este site precisa de JavaScript para fazer as contas e desenhar os gráficos.</p></noscript>
+
+<main id="conteudo" tabindex="-1">
+
+<!-- ============ Validação ============ -->
+<section id="v-validacao" aria-labelledby="titulo">
+  <div class="ajustes" role="group" aria-label="O que comparar">
+    <div class="largura">
+      <label class="campo-v"><span>Variável</span><select id="variavel"></select></label>
+      <fieldset class="campo-a"><legend>Dias de antecedência</legend><div class="opcoes" id="antecedencia"></div></fieldset>
+      <label class="campo-p"><span>Período</span>
+        <select id="periodo">
+          <option value="7">Últimos 7 dias</option>
+          <option value="15">Últimos 15 dias</option>
+          <option value="30">Últimos 30 dias</option>
+          <option value="90">Últimos 90 dias</option>
+          <option value="365">Último ano</option>
+          <option value="tudo">Desde 2024</option>
+          <option value="datas">Escolher datas</option>
+        </select>
+      </label>
+      <fieldset class="campo-d" id="datas"><legend>De / até</legend><div><input type="date" id="de" aria-label="Data inicial"><input type="date" id="ate" aria-label="Data final"></div></fieldset>
+      <div class="chaves">
+        <label class="chave"><input type="checkbox" role="switch" id="vies">Corrigir viés</label>
+        <label class="chave"><input type="checkbox" role="switch" id="era">Completar com ERA5</label>
+      </div>
+    </div>
+  </div>
+
+  <div class="largura achado">
+    <div class="achado-texto" aria-live="polite">
+      <h1 id="titulo">Previsão contra medição na A735</h1>
+      <p id="resumo"></p>
+      <p id="ressalva" class="suave"></p>
+    </div>
+    <div class="situacao">
+      <p id="situacao" role="status"></p>
+      <progress id="progresso" aria-label="Busca de previsões" hidden></progress>
+      <div class="acoes">
+        <button type="button" class="botao" id="atualizar">Buscar agora</button>
+        <button type="button" class="botao" id="abrir-importar">Enviar medições</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="aviso" class="largura aviso" hidden><h2 id="aviso-t">Aviso</h2><p id="aviso-p"></p><div class="acoes" id="aviso-b"></div></div>
+
+  <div id="resultado">
+    <section class="painel" aria-label="Erro de cada modelo ao longo do período">
+      <div class="largura">
+        <div id="faixas" class="faixas"></div>
+        <div class="legenda">
+          <span class="rampa"><span id="rampa-a"></span><i id="rampa"></i><span id="rampa-b"></span></span>
+          <span id="leg-futuro" hidden><i class="mostra futuro"></i>previsto, ainda sem medição</span>
+          <span id="leg-era" hidden><i class="mostra tracejada"></i>sem medição, ERA5 ajustado</span>
+          <span>O número é o erro médio absoluto. Escolha até três modelos para ver nas curvas abaixo.</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="largura bloco" aria-labelledby="serie-t">
+      <header><h2 id="serie-t">Previsto e medido</h2><div class="chaveta" id="serie-c"></div></header>
+      <svg id="serie" class="grafico alto"></svg>
+    </section>
+
+    <div class="largura duas">
+      <section class="bloco" id="cx-antes" aria-labelledby="antes-t">
+        <h2 id="antes-t">O erro por antecedência</h2>
+        <p>Erro médio de cada modelo por dias de antecedência. Zero é o próprio dia. A linha tracejada é a persistência.</p>
+        <svg id="antes" class="grafico"></svg>
+        <p id="antes-n" class="nota" hidden></p>
+      </section>
+      <section class="bloco" id="cx-hora" aria-labelledby="hora-t">
+        <h2 id="hora-t">A hora em que cada um erra</h2>
+        <p>Viés médio por hora do dia. Acima de zero, o modelo previu mais que o medido.</p>
+        <svg id="hora" class="grafico"></svg>
+      </section>
+      <section class="bloco" id="cx-situacoes" aria-labelledby="sit-t" hidden>
+        <h2 id="sit-t">Por situação do tempo</h2>
+        <p id="sit-p"></p>
+        <div class="rola"><table id="sit" class="estreita"><thead></thead><tbody></tbody></table></div>
+        <button type="button" class="botao" id="sit-ano" hidden>Ver no último ano</button>
+      </section>
+    </div>
+
+    <section class="largura bloco" aria-labelledby="tab-t">
+      <header>
+        <h2 id="tab-t">Todas as métricas</h2>
+        <div class="acoes">
+          <button type="button" class="botao" id="baixar-pares">Baixar CSV</button>
+          <button type="button" class="botao" id="copiar-tabela">Copiar tabela</button>
+          <button type="button" class="botao" id="copiar-link">Copiar link</button>
+        </div>
+      </header>
+      <div class="rola"><table id="tab"><thead></thead><tbody></tbody></table></div>
+    </section>
+  </div>
+
+  <section class="largura bloco" aria-labelledby="notas-t">
+    <h2 id="notas-t">Como a conta é feita</h2>
+    <div class="notas">
+      <details><summary>Mesma amostra para todos</summary><p>O ranking usa só os horários em que todos os modelos com dados completos têm previsão e a estação tem medição. Quem tem buracos aparece como amostra parcial, depois dos outros.</p></details>
+      <details><summary>Persistência como régua</summary><p>É o palpite mais simples: repetir o valor medido no mesmo horário, tantos dias antes quanto a antecedência escolhida (ontem, no caso do próprio dia). Ganho positivo quer dizer que o modelo errou menos que ela.</p></details>
+      <details><summary>Próprio dia</summary><p>A opção "No dia" usa a rodada mais recente que havia para cada horário, com poucas horas de antecedência. Quem roda a cada 6 horas leva vantagem sobre quem roda a cada 12.</p></details>
+      <details><summary>Correção de viés</summary><p>Desconta de cada modelo o erro médio dele nos 30 dias anteriores, separado por hora do dia. Só usa dias que já eram conhecidos quando a previsão foi feita, e precisa de pelo menos 7. A chuva não passa por correção.</p></details>
+      <details><summary>Máxima e mínima</summary><p>Da estação vêm os extremos reais dentro de cada hora. Dos modelos, o maior e o menor valor horário, o que tende a suavizar um pouco. Entram dias com pelo menos 20 horas medidas.</p></details>
+      <details><summary>Buracos da estação</summary><p>Onde a A735 não mediu, entra o ERA5 corrigido pelo desvio médio entre os dois na mesma hora e época do ano. Testado em trechos medidos e escondidos de propósito, ele errou 1,1 °C na hora e na máxima do dia. A chuva entra sem ajuste, e o ERA5 acerta mal a chuva localizada.</p></details>
+      <details><summary>Quem o ERA5 favorece</summary><p>Trocar a estação pelo ERA5 quase não muda o ranking de temperatura, umidade, vento e pressão, mas diferenças de 0,1 ou 0,2 °C entre dois modelos podem se inverter. Na chuva e na radiação, os modelos de IA treinados com ele ganham vantagem: no teste, o erro do AIFS na chuva caiu de 2,1 para 1,2 mm só com a troca. Desligue a opção para comparar só com medições.</p></details>
+      <details><summary>Modelos de IA</summary><p>AIFS e AIGFS saem de 6 em 6 horas e são interpolados para cada hora. Isso pesa contra eles na comparação horária e menos na máxima e na mínima do dia.</p></details>
+      <details><summary>WeatherNext 3</summary><p>É a média de 64 cenários, o que suaviza extremos. O Open-Meteo não guarda as rodadas antigas dele, então o robô do site salva a previsão dos próximos dias quatro vezes por dia. As antecedências de 1 a 7 dias vão se formando assim, desde 26 de dezembro de 2026.</p></details>
+      <details><summary>Ponto de grade e altitude</summary><p>O Open-Meteo entrega o ponto de grade mais próximo, com temperatura ajustada para 408 m. A estação mede num ponto só, então parte do erro é representatividade.</p></details>
+      <details><summary>Horários e unidades</summary><p>O INMET publica em UTC. Aqui tudo aparece no horário de Brasília. Vento e rajada foram convertidos de m/s para km/h.</p></details>
+    </div>
+  </section>
+</section>
+
+<!-- ============ Previsão ============ -->
+<section id="v-previsao" class="largura texto" aria-labelledby="pv-t" hidden>
+  <h1 id="pv-t">Previsão para José Bonifácio</h1>
+  <p id="pv-p" class="suave"></p>
+  <div id="pv-corpo" hidden>
+    <ol class="dias" id="pv-dias"></ol>
+    <div class="legenda">
+      <span><i class="mostra bola min"></i>mínima</span>
+      <span><i class="mostra bola max"></i>máxima</span>
+      <span><i class="mostra faixa"></i>faixa que acertou 8 de cada 10 dias</span>
+      <span><i class="mostra risco"></i>normal do mês</span>
+    </div>
+    <section class="bloco" aria-labelledby="pv-mt">
+      <header>
+        <h2 id="pv-mt">O que cada modelo prevê</h2>
+        <div class="opcoes" id="pv-qual" role="radiogroup" aria-label="Máxima ou mínima">
+          <label><input type="radio" name="pv-qual" value="max" checked><span>Máxima</span></label>
+          <label><input type="radio" name="pv-qual" value="min"><span>Mínima</span></label>
+        </div>
+      </header>
+      <p id="pv-mp" class="suave"></p>
+      <div class="rola"><table id="pv-mod"><thead></thead><tbody></tbody></table></div>
+      <p id="pv-rod" class="nota"></p>
+    </section>
+    <section class="bloco" aria-labelledby="pv-et">
+      <h2 id="pv-et">Quanto ela costuma errar</h2>
+      <p id="pv-ep" class="suave"></p>
+      <div class="rola"><table id="pv-err"><thead></thead><tbody></tbody></table></div>
+    </section>
+    <section class="bloco" aria-labelledby="pv-ct">
+      <h2 id="pv-ct">Como é feita</h2>
+      <p class="suave">Cada modelo perde o erro médio dele nos 30 dias anteriores e pesa conforme o que errou nos 90 anteriores: quem erra o dobro conta dezesseis vezes menos. A chuva não passa por correção e mostra só quantos modelos preveem 1 mm ou mais. É uma previsão automática: para avisos de tempo severo, consulte o INMET e a Defesa Civil.</p>
+    </section>
+  </div>
+</section>
+
+<!-- ============ Climatologia ============ -->
+<section id="v-climatologia" class="largura texto" aria-labelledby="cl-t" hidden>
+  <h1 id="cl-t">O normal de cada mês em José Bonifácio</h1>
+  <p id="cl-p" class="suave"></p>
+  <div id="cl-corpo" hidden>
+    <div class="fontes" role="group" aria-label="O que mostrar">
+      <label><span>Fonte</span><select id="cl-fonte"></select></label>
+      <label><span>Ano</span><select id="cl-ano"></select></label>
+    </div>
+    <section class="bloco" aria-labelledby="cl-tt"><header><h2 id="cl-tt">Máxima e mínima médias</h2><div class="chaveta" id="cl-tc"></div></header><svg id="cl-temp" class="grafico"></svg></section>
+    <section class="bloco" aria-labelledby="cl-ct"><header><h2 id="cl-ct">Chuva no mês (mm)</h2><div class="chaveta" id="cl-cc"></div></header><svg id="cl-chuva" class="grafico baixo"></svg></section>
+    <section class="bloco" aria-label="Tabela dos meses"><div class="rola"><table id="cl-tab"><thead></thead><tbody></tbody></table></div></section>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="largura">
+    <p>Medições: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">INMET, estação automática A735</a>. Previsões e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Versão 2.0<span id="rodape-gh" hidden>, com o <a href="https://github.com/" target="_blank" rel="noopener">código no GitHub</a></span>.</p>
+  </div>
+</footer>
+
+<div id="dica" class="dica" hidden></div>
+<p id="falado" class="so-leitor" aria-live="polite"></p>
+
+<dialog id="importar" aria-labelledby="im-t" closedby="any">
+  <div class="cabeca"><h2 id="im-t">Enviar medições do INMET</h2><button type="button" class="fechar" data-fecha aria-label="Fechar">×</button></div>
+  <p>O robô já lê sozinho os meses fechados. Isto serve para ver os dias do mês atual antes de o INMET publicar o arquivo.</p>
+  <ol>
+    <li>Na <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">tabela da A735</a>, escolha as datas (até 6 meses), gere a tabela e clique em Baixar CSV.</li>
+    <li id="im-gh">Envie o arquivo para a pasta <b>inmet</b> no GitHub. Em uns 2 minutos o robô publica para todos os aparelhos.</li>
+  </ol>
+  <a class="botao forte" id="im-link" href="https://github.com/" target="_blank" rel="noopener">Enviar pelo GitHub</a>
+  <details id="im-local">
+    <summary>Só olhar agora, neste navegador</summary>
+    <label class="solta" id="im-solta"><input type="file" id="im-arq" accept=".csv,.txt,text/csv" multiple><strong>Solte o CSV aqui ou toque para escolher</strong><span class="suave">Aceita também os arquivos anuais e do BDMEP</span></label>
+    <textarea id="im-texto" rows="3" placeholder="Ou cole as linhas da tabela" aria-label="Linhas da tabela do INMET"></textarea>
+    <details>
+      <summary>Digitar uma leitura</summary>
+      <form class="digitar" id="im-form">
+        <label>Dia e hora de Brasília<input type="datetime-local" name="hora" step="3600" required></label>
+        <label>Temperatura (°C)<input type="text" inputmode="decimal" name="0"></label>
+        <label>Máx. da hora (°C)<input type="text" inputmode="decimal" name="1"></label>
+        <label>Mín. da hora (°C)<input type="text" inputmode="decimal" name="2"></label>
+        <label>Umidade (%)<input type="text" inputmode="decimal" name="3"></label>
+        <label>Vento (m/s)<input type="text" inputmode="decimal" name="6"></label>
+        <label>Rajada (m/s)<input type="text" inputmode="decimal" name="8"></label>
+        <label>Chuva (mm)<input type="text" inputmode="decimal" name="10"></label>
+        <button type="submit" class="botao">Guardar leitura</button>
+      </form>
+    </details>
+  </details>
+  <p id="im-msg" class="recado" role="status"></p>
+  <div class="acoes fim">
+    <button type="button" class="botao" id="im-esquecer" hidden>Esquecer o que importei</button>
+    <button type="button" class="botao" id="im-baixar">Baixar medições do período</button>
+    <button type="button" class="botao" data-fecha>Fechar</button>
+  </div>
+</dialog>
+
+</body>
+</html>
