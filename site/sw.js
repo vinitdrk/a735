@@ -28,7 +28,8 @@ async function guardado(pedido) {
 async function daRede(ev) {
   const caixa = await caches.open(CAIXA);
   const chave = ev.request.mode === 'navigate' ? self.registration.scope : ev.request.url;
-  const rede = fetch(ev.request).then(async (resposta) => {
+  // o GitHub manda guardar tudo por 10 minutos; "no-cache" pergunta sempre se mudou, e a resposta costuma ser só "não"
+  const rede = fetch(ev.request, { cache: 'no-cache' }).then(async (resposta) => {
     if (resposta.ok) await caixa.put(chave, resposta.clone());
     return resposta;
   });
