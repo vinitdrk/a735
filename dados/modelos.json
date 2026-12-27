@@ -9,5 +9,6 @@
  "gem_seamless": "2024-01-01",
  "meteofrance_seamless": "2024-01-01",
  "jma_seamless": "2024-01-01",
- "cma_grapes_global": "2024-01-01"
+ "cma_grapes_global": "2024-01-01",
+ "ecmwf_aifs025_ensemble_mean": "2024-01-01"
 }
