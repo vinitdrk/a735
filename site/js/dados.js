@@ -27,8 +27,8 @@ export function usarEmbutido() {
   return Boolean(indice);
 }
 
-/** O formato dos dados mudou com a página aberta: só o código novo sabe ler. No máximo uma vez por minuto, para não girar em círculo. */
-function recarregar() {
+/** Saiu código novo com a página aberta. Recarrega no máximo uma vez por minuto, para nunca girar em círculo. */
+export function recarregar() {
   const ultima = Number(sessionStorage.getItem('a735.recarga')) || 0;
   if (Date.now() - ultima < 6e4) return;
   sessionStorage.setItem('a735.recarga', String(Date.now()));
@@ -41,7 +41,7 @@ export async function sincronizar() {
   if (!r.ok) throw Error(`O site respondeu ${r.status} ao pedir o índice dos dados.`);
   const novo = await r.json();
   if (novo.formato !== FORMATO) {
-    recarregar();
+    recarregar(); // só o código novo sabe ler estes dados
     return false;
   }
   if (indice && novo.geradoEm <= indice.geradoEm) return false;

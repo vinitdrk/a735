@@ -20,8 +20,9 @@ export function marcas(a, b, quantas = 5) {
 export function eixoVertical(g, { largura, altura, valores, unidade = '' }) {
   const [y0, y1] = [valores[0], valores.at(-1)];
   const y = (v) => MARGEM.topo + (1 - (v - y0) / (y1 - y0)) * (altura - MARGEM.topo - MARGEM.base);
-  const passo = valores[1] - valores[0];
-  const casas = passo >= 1 ? 0 : passo < 0.25 ? 2 : 1;
+  // casas decimais que bastam para escrever todas as marcas sem arredondar (de 2,5 em 2,5 precisa de uma)
+  const exatas = (casas) => valores.every((v) => Math.abs(v * 10 ** casas - Math.round(v * 10 ** casas)) < 1e-6);
+  const casas = [0, 1, 2].find(exatas) ?? 2;
   const zero = y0 < 0 && y1 > 0;
   valores.forEach((v, i) => {
     const topo = i === valores.length - 1;

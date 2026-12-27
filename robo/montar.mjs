@@ -181,9 +181,11 @@ export async function montar({ lista, hoje, eras, era5, normalEra, prox, rodadas
   arquivos.obs = await publicarMedicoes(lista, era5?.horas || []);
   arquivos.estacao = await publicar('estacao', climatologia({ lista, extras: era5?.dias, eras, normalEra }));
 
+  const codigo = await publicarCodigo();
   const indice = {
     formato: FORMATO,
     versao: VERSAO,
+    codigo,
     geradoEm: AGORA,
     coletadoEm: (await lerJson('dados/estado.json', {})).coletadoEm || null,
     ate: hoje + (futuras.size ? 7 : 1),
@@ -196,8 +198,7 @@ export async function montar({ lista, hoje, eras, era5, normalEra, prox, rodadas
     arquivos,
   };
   await writeFile(`${SAIDA}/dados/indice.json`, JSON.stringify(indice));
-  const pasta = await publicarCodigo();
-  await writeFile(`${SAIDA}/index.html`, prepararPagina(await readFile('site/index.html', 'utf8'), pasta, indice));
+  await writeFile(`${SAIDA}/index.html`, prepararPagina(await readFile('site/index.html', 'utf8'), codigo, indice));
   const comPrevisao = mesesEntre(deIso(INICIO_PREVISOES), hoje).filter((m) => meses.temperature_2m?.[m]).length;
   console.log(
     `site montado: ${comPrevisao} meses de previsões, ${lista.length} horas medidas, ${era5?.horas.length ?? 0} completadas pelo ERA5`,

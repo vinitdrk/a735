@@ -1,6 +1,5 @@
 // Arranque: liga as abas, os avisos, a atualização automática e o uso sem internet.
-import { limparCaixa, lerMinhas, oIndice, sincronizar, usarEmbutido, esquecerAoVivo } from './dados.js';
-import { VERSAO } from './config.js';
+import { recarregar, limparCaixa, lerMinhas, oIndice, sincronizar, usarEmbutido, esquecerAoVivo } from './dados.js';
 import { aoMudarTema } from './cores.js';
 import { esconderDica } from './dica.js';
 import { aplicarEndereco, iniciarEstado, lerEndereco } from './estado.js';
@@ -51,6 +50,8 @@ async function abrirComRecado(nome) {
   try {
     await abas[nome].abrir();
   } catch (e) {
+    // o código desta página já saiu do servidor: só acontece logo depois de uma versão nova
+    if (navigator.onLine && /module|import/i.test(e.message)) return recarregar();
     console.error(e);
     if (recado)
       $(recado).textContent = navigator.onLine
@@ -97,6 +98,11 @@ async function conferir(forcar) {
   avisarRobo();
   abrirComRecado(aberta);
 }
+
+/* ---------- versão do código ---------- */
+/** O robô põe o código numa pasta com a impressão dele e escreve no índice qual é a atual. */
+const MINHA_PASTA = /\/(a\/[0-9a-f]{8})\//.exec(import.meta.url)?.[1];
+const codigoMudou = () => Boolean(MINHA_PASTA) && oIndice().codigo !== MINHA_PASTA;
 
 /* ---------- arranque ---------- */
 /** A versão 1 guardava tudo no navegador. O que ainda interessa hoje vem do robô. */
@@ -154,7 +160,7 @@ async function iniciar() {
 
   document.addEventListener('visibilitychange', () => {
     // saiu versão nova do site: troca enquanto ninguém está olhando
-    if (document.hidden && oIndice().versao !== VERSAO) location.reload();
+    if (document.hidden && codigoMudou()) location.reload();
     else conferir();
   });
   addEventListener('online', () => conferir(true));
