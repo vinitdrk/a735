@@ -52,6 +52,25 @@ async function reunirMeses(futuras) {
 }
 
 /**
+ * "1 dia antes" de quinta só existe na quarta. Até lá o Open-Meteo repete a previsão de agora em todas as antecedências,
+ * menos no WeatherNext 3, que não tem rodadas antigas: aqui ele fica igual aos outros. Só muda o site, não os dados guardados.
+ */
+function completarFuturoDoWN3(meses, hoje) {
+  for (const porMes of Object.values(meses))
+    for (let dia = hoje + 2; dia <= hoje + 7; dia++) {
+      const mes = mesDe(dia);
+      const antecedencias = porMes[mes]?.d[WN3];
+      if (!antecedencias?.[0]) continue;
+      const inicio = (dia - primeiroDia(mes)) * 24;
+      for (let l = 1; l < dia - hoje; l++) {
+        const serie = (antecedencias[l] ??= []);
+        for (let i = inicio; i < inicio + 24; i++)
+          if (!existe(serie[i]) && existe(antecedencias[0][i])) serie[i] = antecedencias[0][i];
+      }
+    }
+}
+
+/**
  * Um arquivo por variável, mês e antecedência: a página baixa só a que está na tela.
  * Os 8 arquivos do mês levam a mesma impressão, o que deixa o índice pequeno.
  */
@@ -177,6 +196,7 @@ export async function montar({ lista, hoje, eras, era5, normalEra, prox, rodadas
   } catch (e) {
     aviso(`previsão combinada: ${e.message}`);
   }
+  completarFuturoDoWN3(meses, hoje);
   Object.assign(arquivos, await publicarPrevisoes(meses));
   arquivos.obs = await publicarMedicoes(lista, era5?.horas || []);
   arquivos.estacao = await publicar('estacao', climatologia({ lista, extras: era5?.dias, eras, normalEra }));

@@ -304,7 +304,10 @@ function desenhar(B) {
   if (futuro) {
     $('titulo').textContent = `O que os modelos preveem para ${c.artigo}`;
     $('resumo').textContent = `${intervalo(B.a, B.b)}. Esses dias ainda não foram medidos, então não há erro para comparar.`;
-    $('ressalva').textContent = c.dia ? '' : 'Os valores estão nas curvas abaixo.';
+    const ressalva = c.dia ? [] : ['Os valores estão nas curvas abaixo.'];
+    if (estado.antes && B.b > hoje() + estado.antes)
+      ressalva.push('Nos dias mais distantes que a antecedência escolhida, vale a previsão mais recente.');
+    $('ressalva').textContent = ressalva.join(' ');
   } else {
     const ausentes = MODELOS.filter((m) => m.id !== WN3 && !linhas.some((l) => l.modelo.id === m.id)).map((m) => m.nome);
     const r = escreverResposta({

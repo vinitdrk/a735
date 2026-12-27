@@ -6,7 +6,7 @@ import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/pr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { MODELOS } from '../site/js/config.js';
+import { MODELOS, WN3 } from '../site/js/config.js';
 import { expandir } from '../site/js/pacote.js';
 import { deIso } from '../site/js/tempo.js';
 import { combinar } from '../robo/combina.mjs';
@@ -174,6 +174,15 @@ test('o robô inteiro: coleta, grava e monta um site coerente', { timeout: 120e3
     assert.equal(temp[0], 21.5);
     assert.equal(temp[TRANSMITIDAS[9] - obs.t0], 34.9, 'a leitura transmitida entra sem CSV');
     assert.equal(indice.obsAte, TRANSMITIDAS[9]);
+    // dias distantes: na antecedência de 1 dia, o WeatherNext 3 e a combinada repetem a previsão de agora
+    const doMes = async (l) => {
+      const M = JSON.parse(
+        await readFile(join(pasta, `_site/dados/temperature_2m/2024-01-${l}.${indice.arquivos.temperature_2m['2024-01']}.json`)),
+      );
+      return expandir(M.d[WN3], M.escala).slice(24 * 24, 25 * 24); // 25 de janeiro, daqui a 5 dias
+    };
+    assert.ok((await doMes(0)).some(Number.isFinite));
+    assert.deepEqual(await doMes(1), await doMes(0));
     const completado = JSON.parse(await readFile(join(pasta, 'dados/dias/2024-01-10.json'), 'utf8'));
     assert.deepEqual(Object.keys(completado.v.temperature_2m), [novo], 'o modelo novo ganha os dias antigos');
     assert.equal(JSON.parse(await readFile(join(pasta, 'dados/modelos.json'), 'utf8'))[novo], '2024-01-01');

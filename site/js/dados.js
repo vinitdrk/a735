@@ -334,12 +334,12 @@ export function combinadaPorDia(qual, antes, d0, dias) {
   if (!C) return null;
   const serie = expandir(C.serie[qual][antes], C.escala);
   const saida = Float64Array.from({ length: dias }, (_, i) => serie[d0 + i - C.d0] ?? NaN);
-  if (antes === 0) {
-    for (const [dia, max, min] of C.proximos) {
-      const i = dia - d0;
-      const x = qual === 'max' ? max : min;
-      if (i >= 0 && i < dias && !tem(saida[i]) && existe(x)) saida[i] = x;
-    }
+  // "1 dia antes" de quinta só existe na quarta: até lá vale a previsão de agora, como nos modelos do Open-Meteo
+  const primeiro = C.proximos[0]?.[0];
+  for (const [dia, max, min] of C.proximos) {
+    const i = dia - d0;
+    const x = qual === 'max' ? max : min;
+    if (dia >= primeiro + antes && i >= 0 && i < dias && !tem(saida[i]) && existe(x)) saida[i] = x;
   }
   return saida;
 }
