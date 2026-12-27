@@ -1,4 +1,4 @@
-// Janela de envio de medições. O caminho principal é a pasta inmet no GitHub; aqui também dá para ver um CSV só neste navegador.
+// Janela das medições. Elas chegam sozinhas; um CSV só serve para tapar buraco, pela pasta inmet no GitHub ou só neste navegador.
 import { N_COLUNAS } from './config.js';
 import { carregarMedicoes, esquecerMinhas, importar, medido, oIndice, temMinhas } from './dados.js';
 import { decodificar, dentroDosLimites, lerINMET, lerNumero } from './inmet.js';

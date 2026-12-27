@@ -8,7 +8,7 @@
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#111315" media="(prefers-color-scheme: dark)">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://*.open-meteo.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://*.open-meteo.com https://wis2globalcache.s3.us-east-1.amazonaws.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="icones/icone.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icones/icone-192.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -91,7 +91,7 @@
       <progress id="progresso" aria-label="Busca de previsões" hidden></progress>
       <div class="acoes">
         <button type="button" class="botao" id="atualizar">Buscar agora</button>
-        <button type="button" class="botao" id="abrir-importar">Enviar medições</button>
+        <button type="button" class="botao" id="abrir-importar">Medições</button>
       </div>
     </div>
   </div>
@@ -152,15 +152,18 @@
   <section class="largura bloco" aria-labelledby="notas-t">
     <h2 id="notas-t">Como a conta é feita</h2>
     <div class="notas">
-      <details><summary>Mesma amostra para todos</summary><p>O ranking usa só os horários em que todos os modelos com dados completos têm previsão e a estação tem medição. Quem tem buracos aparece como amostra parcial, depois dos outros.</p></details>
+      <details><summary>Mesma amostra para todos</summary><p>O ranking usa só os horários em que todos os modelos com dados completos têm previsão e a estação tem medição. Quem tem buracos ou começou no meio do período aparece como amostra parcial, depois dos outros.</p></details>
       <details><summary>Persistência como régua</summary><p>É o palpite mais simples: repetir o valor medido no mesmo horário, tantos dias antes quanto a antecedência escolhida (ontem, no caso do próprio dia). Ganho positivo quer dizer que o modelo errou menos que ela.</p></details>
       <details><summary>Próprio dia</summary><p>A opção "No dia" usa a rodada mais recente que havia para cada horário, com poucas horas de antecedência. Quem roda a cada 6 horas leva vantagem sobre quem roda a cada 12.</p></details>
       <details><summary>Correção de viés</summary><p>Desconta de cada modelo o erro médio dele nos 30 dias anteriores, separado por hora do dia. Só usa dias que já eram conhecidos quando a previsão foi feita, e precisa de pelo menos 7. A chuva não passa por correção.</p></details>
-      <details><summary>Máxima e mínima</summary><p>Da estação vêm os extremos reais dentro de cada hora. Dos modelos, o maior e o menor valor horário, o que tende a suavizar um pouco. Entram dias com pelo menos 20 horas medidas.</p></details>
+      <details><summary>Máxima e mínima</summary><p>Da estação vêm os extremos reais dentro de cada hora. Dos modelos, o maior e o menor valor horário, o que tende a suavizar um pouco. Entram dias com pelo menos 20 horas medidas, e o de hoje só depois que termina.</p></details>
+      <details><summary>Combinada</summary><p>É a previsão do site para a máxima e a mínima, explicada na aba Previsão. Desde 26 de dezembro de 2026, conta o que foi publicado em cada dia. Antes disso, é uma simulação da receita atual, em que cada data só usa previsões e medições anteriores a ela.</p></details>
+      <details><summary>De onde vêm as medições</summary><p>O INMET transmite as leituras da A735 de hora em hora pela rede da Organização Meteorológica Mundial, e o robô busca as novas quatro vezes por dia. São os mesmos valores da tabela do site do INMET, menos a radiação, que não é transmitida. Quando sai o arquivo oficial do mês, ele corrige e completa o que faltar.</p></details>
       <details><summary>Buracos da estação</summary><p>Onde a A735 não mediu, entra o ERA5 corrigido pelo desvio médio entre os dois na mesma hora e época do ano. Testado em trechos medidos e escondidos de propósito, ele errou 1,1 °C na hora e na máxima do dia. A chuva entra sem ajuste, e o ERA5 acerta mal a chuva localizada.</p></details>
       <details><summary>Quem o ERA5 favorece</summary><p>Trocar a estação pelo ERA5 quase não muda o ranking de temperatura, umidade, vento e pressão, mas diferenças de 0,1 ou 0,2 °C entre dois modelos podem se inverter. Na chuva e na radiação, os modelos de IA treinados com ele ganham vantagem: no teste, o erro do AIFS na chuva caiu de 2,1 para 1,2 mm só com a troca. Desligue a opção para comparar só com medições.</p></details>
-      <details><summary>Modelos de IA</summary><p>AIFS e AIGFS saem de 6 em 6 horas e são interpolados para cada hora. Isso pesa contra eles na comparação horária e menos na máxima e na mínima do dia.</p></details>
-      <details><summary>WeatherNext 3</summary><p>É a média de 64 cenários, o que suaviza extremos. O Open-Meteo não guarda as rodadas antigas dele, então o robô do site salva a previsão dos próximos dias quatro vezes por dia. As antecedências de 1 a 7 dias vão se formando assim, desde 26 de dezembro de 2026.</p></details>
+      <details><summary>Modelos de IA</summary><p>AIFS, AIFS conjunto e AIGFS saem de 6 em 6 horas e são interpolados para cada hora. Isso pesa contra eles na comparação horária e menos na máxima e na mínima do dia.</p></details>
+      <details><summary>Médias de cenários</summary><p>O WeatherNext 3 e o AIFS conjunto não são uma previsão só, e sim a média de dezenas de cenários do mesmo modelo. Isso acerta mais nos dias distantes, mas suaviza extremos e espalha a chuva. O AIFS conjunto tem dados desde 21 de fevereiro de 2026.</p></details>
+      <details><summary>Histórico do WeatherNext 3</summary><p>O Open-Meteo não guarda as rodadas antigas dele, então o robô do site salva a previsão dos próximos dias quatro vezes por dia. As antecedências de 1 a 7 dias vão se formando assim, desde 26 de dezembro de 2026.</p></details>
       <details><summary>Ponto de grade e altitude</summary><p>O Open-Meteo entrega o ponto de grade mais próximo, com temperatura ajustada para 408 m. A estação mede num ponto só, então parte do erro é representatividade.</p></details>
       <details><summary>Horários e unidades</summary><p>O INMET publica em UTC. Aqui tudo aparece no horário de Brasília. Vento e rajada foram convertidos de m/s para km/h.</p></details>
     </div>
@@ -198,7 +201,9 @@
     </section>
     <section class="bloco" aria-labelledby="pv-ct">
       <h2 id="pv-ct">Como é feita</h2>
-      <p class="suave">Cada modelo perde o erro médio dele nos 30 dias anteriores e pesa conforme o que errou nos 90 anteriores: quem erra o dobro conta dezesseis vezes menos. A chuva não passa por correção e mostra só quantos modelos preveem 1 mm ou mais. É uma previsão automática: para avisos de tempo severo, consulte o INMET e a Defesa Civil.</p>
+      <p class="suave">Primeiro, a média dos modelos. Cada um perde o erro médio dele nos 30 dias anteriores e pesa conforme o que errou nos 90 anteriores: quem erra o dobro conta dezesseis vezes menos.</p>
+      <p class="suave">Depois, um ajuste pelo tempo previsto. Ele procura, entre os dias já medidos na A735, os que mais se parecem em chuva, sol, umidade, temperatura e época do ano, e desconta o que a média costuma errar neles. Em noites secas, por exemplo, a estação esfria mais do que os modelos preveem.</p>
+      <p class="suave">A chuva não passa por correção e mostra só quantos modelos preveem 1 mm ou mais, sem contar as médias de cenários. É uma previsão automática: para avisos de tempo severo, consulte o INMET e a Defesa Civil.</p>
     </section>
   </div>
 </section>
@@ -222,7 +227,7 @@
 
 <footer>
   <div class="largura">
-    <p>Medições: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">INMET, estação automática A735</a>. Previsões e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Versão 2.0<span id="rodape-gh" hidden>, com o <a href="https://github.com/" target="_blank" rel="noopener">código no GitHub</a></span>.</p>
+    <p>Medições: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">INMET, estação automática A735</a>, pela <a href="https://registry.opendata.aws/wis2-global-cache/" target="_blank" rel="noopener">rede WIS2 da OMM</a>. Previsões e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Versão 2.1<span id="rodape-gh" hidden>, com o <a href="https://github.com/" target="_blank" rel="noopener">código no GitHub</a></span>.</p>
   </div>
 </footer>
 
@@ -230,15 +235,19 @@
 <p id="falado" class="so-leitor" aria-live="polite"></p>
 
 <dialog id="importar" aria-labelledby="im-t" closedby="any">
-  <div class="cabeca"><h2 id="im-t">Enviar medições do INMET</h2><button type="button" class="fechar" data-fecha aria-label="Fechar">×</button></div>
-  <p>O robô já lê sozinho os meses fechados. Isto serve para ver os dias do mês atual antes de o INMET publicar o arquivo.</p>
-  <ol>
-    <li>Na <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">tabela da A735</a>, escolha as datas (até 6 meses), gere a tabela e clique em Baixar CSV.</li>
-    <li id="im-gh">Envie o arquivo para a pasta <b>inmet</b> no GitHub. Em uns 2 minutos o robô publica para todos os aparelhos.</li>
-  </ol>
-  <a class="botao forte" id="im-link" href="https://github.com/" target="_blank" rel="noopener">Enviar pelo GitHub</a>
+  <div class="cabeca"><h2 id="im-t">Medições da A735</h2><button type="button" class="fechar" data-fecha aria-label="Fechar">×</button></div>
+  <p>Elas chegam sozinhas. O INMET transmite as leituras de hora em hora, e o robô busca as novas quatro vezes por dia. O botão Buscar agora traz as que saíram depois disso.</p>
+  <details id="im-buraco">
+    <summary>Tapar um buraco com um CSV</summary>
+    <p>Cada leitura fica disponível por um ou dois dias. Se o robô perder alguma, o arquivo oficial completa no começo do mês seguinte. Para não esperar, envie a tabela do INMET:</p>
+    <ol>
+      <li>Na <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">tabela da A735</a>, escolha as datas (até 6 meses), gere a tabela e clique em Baixar CSV.</li>
+      <li id="im-gh">Envie o arquivo para a pasta <b>inmet</b> no GitHub. Em uns 2 minutos o robô publica para todos os aparelhos.</li>
+    </ol>
+    <a class="botao" id="im-link" href="https://github.com/" target="_blank" rel="noopener">Enviar pelo GitHub</a>
+  </details>
   <details id="im-local">
-    <summary>Só olhar agora, neste navegador</summary>
+    <summary>Só olhar um CSV neste navegador</summary>
     <label class="solta" id="im-solta"><input type="file" id="im-arq" accept=".csv,.txt,text/csv" multiple><strong>Solte o CSV aqui ou toque para escolher</strong><span class="suave">Aceita também os arquivos anuais e do BDMEP</span></label>
     <textarea id="im-texto" rows="3" placeholder="Ou cole as linhas da tabela" aria-label="Linhas da tabela do INMET"></textarea>
     <details>

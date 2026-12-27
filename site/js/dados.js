@@ -2,7 +2,7 @@
 import { ANTECEDENCIAS, COL, FORMATO, INICIO_PREVISOES, N_COLUNAS, VARIAVEIS } from './config.js';
 import { existe } from './numeros.js';
 import { expandir } from './pacote.js';
-import { deIso, inicioDoDia, mesDe, mesesEntre, diaDe } from './tempo.js';
+import { deIso, diaDe, hoje, inicioDoDia, mesDe, mesesEntre } from './tempo.js';
 
 const tem = (x) => x === x; // NaN é buraco
 
@@ -177,18 +177,25 @@ export function descartarRepetidas() {
   if (mudou) guardarMinhas();
 }
 
-/** Primeira e última hora com medição, contando as importadas aqui. */
+/* ---------- leituras transmitidas depois da última coleta do robô ---------- */
+const recentes = new Map(); // hora → 11 medidas
+export function receberLeituras(leituras) {
+  for (const [hora, valores] of leituras) recentes.set(hora, valores);
+  if (leituras.length) edicao++;
+}
+
+/* ---------- medições ---------- */
+/** Primeira e última hora com medição, contando as que só este navegador tem. */
 export function pontas() {
   let a = indice?.obsDe ?? Infinity;
   let b = indice?.obsAte ?? -Infinity;
-  for (const h of minhas.keys()) {
+  for (const h of [...recentes.keys(), ...minhas.keys()]) {
     if (h < a) a = h;
     if (h > b) b = h;
   }
   return [a, b];
 }
 
-/* ---------- medições ---------- */
 /** Desfaz a compactação de uma coluna do mês, uma vez só. */
 function coluna(M, fonte, c) {
   M.prontas ??= {};
@@ -196,8 +203,8 @@ function coluna(M, fonte, c) {
 }
 
 /**
- * Valores medidos de uma variável, hora a hora, já na unidade da previsão. A estação vem primeiro,
- * depois o que foi importado neste navegador e, se pedido, o ERA5 ajustado.
+ * Valores medidos de uma variável, hora a hora, já na unidade da previsão. A estação vem primeiro, depois o que
+ * só este navegador tem (leituras recém-transmitidas e importadas) e, se pedido, o ERA5 ajustado.
  * @returns {{valores: Float64Array, doEra: Uint8Array}} NaN onde não há nada
  */
 export function medido(v, h0, n, comEra) {
@@ -227,7 +234,7 @@ export function medido(v, h0, n, comEra) {
     }
   };
   preencher('medido', 0);
-  for (const [hora, r] of minhas) {
+  for (const [hora, r] of [...recentes, ...minhas]) {
     const j = hora - h0;
     const x = colunas.map((k) => r[k]).find(existe);
     if (j >= 0 && j < n && !tem(valores[j]) && x !== undefined) valores[j] = x * fator;
@@ -263,6 +270,9 @@ const HORAS_PREVISTAS = 22;
 export function medidoPorDia(v, d0, dias, comEra) {
   const h = medido(v, inicioDoDia(d0) + 1, dias * 24, comEra);
   const valores = emDias(h.valores, dias, VARIAVEIS[v].dia, HORAS_MEDIDAS);
+  // com 20 horas medidas o dia de hoje ainda não acabou: a mínima pode vir às 23h
+  const agora = hoje() - d0;
+  if (agora >= 0 && agora < dias && !tem(h.valores[agora * 24 + 23])) valores[agora] = NaN;
   const doEra = new Uint8Array(dias);
   for (let d = 0; d < dias; d++) {
     let daEstacao = 0;

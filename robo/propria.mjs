@@ -1,36 +1,64 @@
 // A previsão do site: prepara os dados para a combinação (combina.mjs), anota o que foi publicado e escreve o resultado.
-import { ANTECEDENCIAS, INICIO_PREVISOES } from '../site/js/config.js';
+import { ANTECEDENCIAS, INICIO_PREVISOES, MODELOS } from '../site/js/config.js';
 import { existe } from '../site/js/numeros.js';
 import { deIso, diaDe, horaLocal, iso, primeiroDia } from '../site/js/tempo.js';
 import { combinar } from './combina.mjs';
+import { RESUMOS, resumirDia } from './dia.mjs';
 import { RODADA_VELHA } from './previsoes.mjs';
 import { AGORA, AGORA_H, gravar, lerJson } from './util.mjs';
 
 const LIVRO = 'dados/emitidas.json';
 const ULTIMA = 'dados/previsao.json';
-const EXTREMOS = [
-  ['max', Math.max],
-  ['min', Math.min],
-];
 /** Até que hora do próprio dia a previsão publicada ainda conta como previsão. */
 const HORA_LIMITE = { max: 15, min: 6 };
 const D0 = deIso(INICIO_PREVISOES);
+/** Milímetros no dia a partir dos quais um modelo prevê chuva. */
+const CHOVE = 1;
 
 const vazia = (n) => new Float32Array(n).fill(NaN);
 
-/** Máxima e mínima de cada dia em cada modelo e antecedência, a partir dos meses de temperatura. */
-function extremosPrevistos(meses, nd) {
-  const F = { max: ANTECEDENCIAS.map(() => ({})), min: ANTECEDENCIAS.map(() => ({})) };
-  for (const [mes, { d }] of Object.entries(meses))
-    for (const [modelo, antecedencias] of Object.entries(d))
-      for (const [l, serie] of Object.entries(antecedencias))
-        for (let i = 0; i * 24 < serie.length; i++) {
-          const dia = primeiroDia(mes) - D0 + i;
-          if (dia < 0 || dia >= nd) continue;
-          const horas = serie.slice(i * 24, i * 24 + 24).filter(existe);
-          if (horas.length >= 22) for (const [v, f] of EXTREMOS) (F[v][l][modelo] ??= vazia(nd))[dia] = f(...horas);
-        }
-  return F;
+/** Resume os dias previstos em cada antecedência e modelo: saida[resumo][antecedência][modelo] = Float32Array(nd). */
+function resumirPrevisoes(meses, nd) {
+  const saida = {};
+  for (const [nome, { api, comeca }] of Object.entries(RESUMOS)) {
+    saida[nome] = ANTECEDENCIAS.map((l) =>
+      Object.fromEntries(
+        Object.entries(seguidas(meses[api], l, nd)).map(([modelo, serie]) => {
+          const horasDe = (d) => serie.subarray(d * 24 + comeca, d * 24 + comeca + 24).filter(existe);
+          return [modelo, Float32Array.from({ length: nd }, (_, d) => resumirDia(nome, horasDe(d)) ?? NaN)];
+        }),
+      ),
+    );
+  }
+  return saida;
+}
+
+/** Emenda os meses de cada modelo, desde o primeiro dia, para o dia poder terminar na primeira hora do mês seguinte. */
+function seguidas(meses, antecedencia, nd) {
+  const series = {};
+  for (const [mes, { d }] of Object.entries(meses || {}))
+    for (const [modelo, { [antecedencia]: horas }] of Object.entries(d)) {
+      if (!horas) continue;
+      const serie = (series[modelo] ??= vazia(nd * 24 + 24));
+      const inicio = (primeiroDia(mes) - D0) * 24;
+      horas.forEach((x, i) => {
+        if (existe(x) && inicio + i >= 0 && inicio + i < serie.length) serie[inicio + i] = x;
+      });
+    }
+  return series;
+}
+
+/** As médias de vários cenários ficam de fora: espalham a chuva por mais dias do que ela cai. */
+const SEM_CONJUNTO = MODELOS.filter((m) => !m.conjunto).map((m) => m.id);
+/** Com 7 dias de antecedência só quatro modelos têm radiação, e às vezes um deles falha. */
+const MIN_MODELOS = 3;
+/** O tempo previsto para um dia, na média dos modelos: fração que prevê chuva, radiação e ponto de orvalho. */
+function tempoPrevisto(valorDe) {
+  const media = (resumo, f = (x) => x) => {
+    const valores = SEM_CONJUNTO.map((m) => valorDe(resumo, m)).filter(existe);
+    return valores.length >= MIN_MODELOS ? valores.reduce((s, x) => s + f(x), 0) / valores.length : NaN;
+  };
+  return { chuva: media('mm', (x) => (x >= CHOVE ? 1 : 0)), sol: media('sol'), orvalho: media('orvalho') };
 }
 
 /** Máxima e mínima medidas. O INMET dá os extremos da hora que terminou: o dia vai da 1h à meia-noite. */
@@ -56,10 +84,10 @@ function mediana(lista) {
   return a.length % 2 ? a[meio] : (a[meio - 1] + a[meio]) / 2;
 }
 
-/** Quantos modelos preveem 1 mm ou mais, de quantos, e a mediana deles. */
+/** Quantos modelos preveem chuva, de quantos, e a mediana deles. */
 function resumoDaChuva(mm) {
-  const valores = Object.values(mm);
-  return valores.length ? [valores.filter((x) => x >= 1).length, valores.length, +mediana(valores).toFixed(1)] : null;
+  const valores = SEM_CONJUNTO.map((m) => mm[m]).filter(existe);
+  return valores.length ? [valores.filter((x) => x >= CHOVE).length, valores.length, +mediana(valores).toFixed(1)] : null;
 }
 
 /** Anota no livro o que está sendo publicado agora. A primeira previsão do dia fica mesmo se sair tarde. */
@@ -76,7 +104,7 @@ function anotar(livro, proximas, hoje) {
 }
 
 /**
- * @param meses meses de temperature_2m: { '2026-12': { d: { modelo: { antecedência: [...] } } } }
+ * @param meses previsões por variável e mês: { temperature_2m: { '2026-12': { d: { modelo: { antecedência: [...] } } } } }
  * @param prox o que cada modelo prevê para hoje e os próximos 7 dias
  * @returns {{previsao: object, combinada: object}} a página Previsão e as séries para o ranking
  */
@@ -95,14 +123,16 @@ export async function previsaoPropria({ meses, lista, hoje, era5, prox, rodadas 
   const era = era5 && { max: [], min: [] };
   if (era5) for (const v of ['max', 'min']) era5.diario.era[v].forEach((x, i) => (era[v][i + era5.diario.d0 - D0] = x));
 
+  const F = resumirPrevisoes(meses, nd);
   const R = combinar({
     d0: D0,
     nd,
-    F: extremosPrevistos(meses, nd),
+    F,
+    tempo: ANTECEDENCIAS.map((l) => Array.from({ length: nd }, (_, d) => tempoPrevisto((resumo, m) => F[resumo][l][m]?.[d]))),
     est: extremosMedidos(lista, nd),
     era,
     hoje: nd,
-    prox,
+    prox: prox.map((p) => ({ ...p, tempo: tempoPrevisto((resumo, m) => p[resumo][m]) })),
     emitidas,
   });
   if (R.prox.some(Boolean)) {

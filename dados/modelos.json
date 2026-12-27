@@ -1,0 +1,13 @@
+{
+ "google_weathernext3_ensemble_mean": "2024-01-01",
+ "ecmwf_ifs": "2024-01-01",
+ "ecmwf_aifs025_single": "2024-01-01",
+ "gfs_seamless": "2024-01-01",
+ "ncep_aigfs025": "2024-01-01",
+ "icon_seamless": "2024-01-01",
+ "ukmo_seamless": "2024-01-01",
+ "gem_seamless": "2024-01-01",
+ "meteofrance_seamless": "2024-01-01",
+ "jma_seamless": "2024-01-01",
+ "cma_grapes_global": "2024-01-01"
+}

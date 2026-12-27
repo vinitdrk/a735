@@ -62,8 +62,8 @@ export function periodoAtual() {
     const [a, b] = [limitar(estado.de), limitar(estado.ate)];
     return a <= b ? { a, b } : { a: b, b: a };
   }
-  // conta a partir do último dia medido e segue até hoje, para mostrar também o que ainda não tem medição
-  const ultimo = Math.min(diaDe(pontas()[1]), agora);
+  // conta a partir do último dia medido inteiro e segue até hoje, para mostrar também o que ainda não tem medição
+  const ultimo = Math.min(diaDe(pontas()[1]), agora - 1);
   const b = Math.min(agora, ultimo + 60);
   const a = estado.periodo === 'tudo' ? inicio : Math.max(inicio, ultimo - Number(estado.periodo) + 1);
   return { a, b };
@@ -729,11 +729,11 @@ export async function buscarAgora(pedida) {
     mostrarSituacao(`Buscando no Open-Meteo: ${feitos} de ${total} modelos`);
   };
   andar(0, MODELOS.length);
-  const { feitos, motivo } = await buscarAoVivo(v, andar);
+  const { feitos, medidas, motivo } = await buscarAoVivo(v, andar);
   $('atualizar').disabled = false;
   $('progresso').hidden = true;
   if (feitos) aoVivoEm = Date.now();
-  if (feitos && v === estado.v) await atualizar();
+  if ((feitos || medidas) && v === estado.v) await atualizar();
   else mostrarSituacao();
   if (!pedida || !motivo) return;
   const explica =

@@ -5,6 +5,8 @@ const tem = (x) => x === x;
 
 /** Quanto de cobertura, em relação ao modelo mais completo, põe um modelo na amostra comum. */
 const COBERTURA = 0.8;
+/** Modelo novo, que só começou depois desta parte da amostra, também fica fora dela: levaria embora o começo de todos. */
+const COMECO = 0.1;
 const DIAS_VIES = 30;
 const MIN_VIES = 7;
 
@@ -127,7 +129,9 @@ export function avaliar({ c, O, R, previsoes, combinada }) {
   if (!S.length) return { linhas: [], indices: [] };
 
   const maior = Math.max(...S.map((s) => s.cobre.length));
-  const cheias = S.filter((s) => s.cobre.length >= COBERTURA * maior);
+  const amostra = S.find((s) => s.cobre.length === maior).cobre;
+  const perdeOComeco = (s) => amostra.findIndex((i) => i >= s.cobre[0]) > COMECO * maior;
+  const cheias = S.filter((s) => s.cobre.length >= COBERTURA * maior && !perdeOComeco(s));
   const indices = cheias[0].cobre.filter((i) => cheias.every((s) => tem(s.P[i])));
 
   const linhas = [];

@@ -4,11 +4,12 @@ Site que compara previsões do Open-Meteo com as medições da estação A735 do
 
 ## No dia a dia
 
-- **Histórico da estação:** nada a fazer. O robô lê os [arquivos anuais do INMET](https://portal.inmet.gov.br/dadoshistoricos) desde 2007 e confere todo dia se o do ano atual mudou. O INMET costuma acrescentar o mês fechado no começo do mês seguinte.
-- **Mês atual:** o arquivo anual ainda não tem esses dias. Para vê-los antes, baixe o CSV na [tabela da A735](https://tempo.inmet.gov.br/TabelaEstacoes/A735) e envie para a pasta `inmet`. Depois que o robô ler, pode apagar. O arquivo oficial, quando sai, corrige o que veio dos CSVs.
-- **Buracos da estação:** o robô baixa o ERA5 todo dia, ajusta à A735 e completa as horas sem medição, com uns 6 dias de atraso. Quando a medição aparece, toma o lugar do ERA5. No site, a chave Completar com ERA5 desliga isso.
+- **Medições:** nada a fazer. O INMET transmite as leituras da A735 de hora em hora pela rede da Organização Meteorológica Mundial (WIS2), e o robô busca as novas na [cópia aberta dela](https://registry.opendata.aws/wis2-global-cache/). São os mesmos valores da tabela do INMET, menos a radiação, que não é transmitida.
+- **Arquivo oficial:** o robô também lê os [arquivos anuais do INMET](https://portal.inmet.gov.br/dadoshistoricos) desde 2007 e confere todo dia se o do ano atual mudou. O mês fechado costuma sair no começo do mês seguinte, e então corrige e completa o que veio antes.
+- **Se faltarem horas:** cada leitura transmitida só fica disponível por um ou dois dias. Se o robô perder alguma e você não quiser esperar o arquivo oficial, baixe o CSV na [tabela da A735](https://tempo.inmet.gov.br/TabelaEstacoes/A735) e envie para a pasta `inmet`. Depois que o robô ler, pode apagar.
+- **Buracos da estação:** quando a própria estação não mede, o robô baixa o ERA5 todo dia, ajusta à A735 e completa as horas sem medição, com uns 6 dias de atraso. Quando a medição aparece, toma o lugar do ERA5. No site, a chave Completar com ERA5 desliga isso.
 - **Previsões:** nada a fazer. Para forçar uma coleta, abra Actions, Atualizar site, Run workflow.
-- **Previsão combinada:** a cada execução o robô junta os modelos numa previsão de máxima e mínima para 7 dias e anota em `dados/emitidas.json` o que publicou, para o site medir o acerto real dela. Modelo com rodada de mais de 36 horas fica de fora até se atualizar.
+- **Previsão combinada:** a cada execução o robô junta os modelos numa previsão de máxima e mínima para 7 dias, ajusta pelo que ela costuma errar em dias com tempo parecido e anota em `dados/emitidas.json` o que publicou, para o site medir o acerto real dela. Modelo com rodada de mais de 36 horas fica de fora até se atualizar.
 - **WeatherNext 3:** o Open-Meteo guarda só a rodada mais recente. O robô salva cada uma, e assim as antecedências de 1 a 7 dias vão se formando.
 
 ## Se algo falhar
@@ -17,6 +18,7 @@ Site que compara previsões do Open-Meteo com as medições da estação A735 do
 - **O passo Testar o código falhou:** alguma mudança em `site` ou `robo` quebrou uma conta. O site no ar continua o anterior.
 - **O passo deploy-pages falhou:** confira se o Pages está ligado (Settings, Pages, Source: GitHub Actions) e rode de novo.
 - **O passo que guarda os dados falhou por permissão:** em Settings, Actions, General, Workflow permissions, escolha Read and write permissions.
+- **A última medição parou no tempo:** ou a estação está fora do ar, o que é comum, ou a rede da OMM mudou de endereço. Na tabela do INMET dá para ver qual dos dois: se lá houver leituras novas, o problema é o robô.
 - **"está estragado":** um arquivo de `dados` ficou ilegível. Recupere a versão anterior dele no histórico do repositório.
 - **O robô parou:** o GitHub desliga tarefas agendadas de repositórios públicos após 60 dias sem atividade. Como o robô grava dados todo dia, isso não deve acontecer. Se acontecer, religue em Actions.
 
@@ -24,11 +26,11 @@ Site que compara previsões do Open-Meteo com as medições da estação A735 do
 
 | Pasta | O que é |
 | --- | --- |
-| `site/` | A página: `index.html`, `estilo.css` e um arquivo em `js/` para cada parte (`validacao`, `previsao`, `climatologia`, `contas`, `dados`…). `config.js` tem a estação, os modelos e as variáveis, e vale para o robô também. |
-| `robo/` | A coleta (`previsoes`, `observacoes`, `historico`, `era5`), a combinação dos modelos (`combina`, `propria`), a climatologia e a montagem do site (`montar`). `robo.mjs` é o programa principal. |
+| `site/` | A página: `index.html`, `estilo.css` e um arquivo em `js/` para cada parte (`validacao`, `previsao`, `climatologia`, `contas`, `dados`…). O robô usa alguns deles: `config` tem a estação, os modelos e as variáveis; `estacao` e `bufr` leem as leituras transmitidas; `inmet` lê os CSVs. |
+| `robo/` | A coleta (`previsoes`, `observacoes`, `historico`, `era5`), a previsão combinada (`propria`, `combina`, `ajuste`), a climatologia e a montagem do site (`montar`). `robo.mjs` é o programa principal. |
 | `testes/` | Testes das contas, do leitor do INMET e do robô inteiro. |
 | `dados/` | O que o robô guardou: medições por ano (`obs`), ERA5 por ano (`era5`) e previsões por dia (`dias`). Não apague. |
-| `inmet/` | Porta de entrada dos seus CSVs. |
+| `inmet/` | Porta de entrada para CSVs do INMET, se faltarem horas. |
 
 ## Mexer no código
 
@@ -40,7 +42,7 @@ node robo/robo.mjs --so-montar      # monta o site em _site/ com os dados já gu
 python3 -m http.server -d _site     # abre em http://localhost:8000
 ```
 
-Para trocar ou acrescentar um modelo, edite `MODELOS` em `site/js/config.js`. O robô passa a coletá-lo dali em diante; os dias já guardados não são refeitos.
+Para trocar ou acrescentar um modelo, edite `MODELOS` em `site/js/config.js`. O robô passa a coletá-lo e, na primeira vez, busca também as previsões antigas que o Open-Meteo tiver dele (`dados/modelos.json` anota quem já passou por isso).
 
 ## Publicar em outra conta
 
@@ -48,4 +50,4 @@ Para trocar ou acrescentar um modelo, edite `MODELOS` em `site/js/config.js`. O 
 2. Em Settings, Pages, escolha **GitHub Actions** no campo Source.
 3. Em Actions, abra Atualizar site e clique em Run workflow.
 
-Medições do [INMET](https://portal.inmet.gov.br/). Previsões e ERA5 do [Open-Meteo](https://open-meteo.com/) (CC BY 4.0). Fonte Barlow, licença SIL OFL.
+Medições do [INMET](https://portal.inmet.gov.br/), pela rede WIS2 da OMM. Previsões e ERA5 do [Open-Meteo](https://open-meteo.com/) (CC BY 4.0). Fonte Barlow, licença SIL OFL.

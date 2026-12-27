@@ -160,7 +160,7 @@ export async function montar({ lista, hoje, eras, era5, normalEra, prox, rodadas
   const arquivos = {};
   try {
     const { previsao, combinada } = await previsaoPropria({
-      meses: meses.temperature_2m || {},
+      meses,
       lista,
       hoje,
       era5,

@@ -58,6 +58,7 @@ function normalDe(meses) {
 
 /** Resume as horas da estação em dias e anota os recordes de cada mês: [máxima, data, mínima, data]. */
 function diasDaEstacao(lista) {
+  const hoje = diaDe(AGORA_H);
   const dias = new Map();
   const recordes = Array.from({ length: 12 }, () => [null, '', null, '']);
   for (const [hora, r] of lista) {
@@ -81,6 +82,7 @@ function diasDaEstacao(lista) {
       D.horasChuva++;
     }
   }
+  dias.delete(hoje); // ainda não acabou: conta para recorde, não para as médias
   return { dias, recordes };
 }
 

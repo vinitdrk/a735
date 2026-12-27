@@ -2,7 +2,7 @@
 import { ANTECEDENCIAS, nomeDoModelo } from './config.js';
 import { carregarClimatologia, carregarPrevisao, oIndice } from './dados.js';
 import { ligarDica } from './dica.js';
-import { existe, extremos, numero, plural } from './numeros.js';
+import { comSinal, existe, extremos, numero, plural } from './numeros.js';
 import { $, cria, preencherTabela } from './pagina.js';
 import { MESES, deIso, diaCurto, hoje, horaAgora, horaLocal, momento, partes } from './tempo.js';
 
@@ -190,7 +190,7 @@ function desenharModelos(dias) {
   const novos = ids.filter((id) => dados(id)?.[EMPRESTADO]).map(nomeDoModelo);
   const um = novos.length === 1;
   $('pv-mp').textContent =
-    'Valores em °C, já corrigidos. O peso segue o erro que sobra depois da correção, medido nos últimos 90 dias com previsões feitas 1 dia antes: um modelo que erra sempre para o mesmo lado é fácil de corrigir.' +
+    'Valores em °C, já sem o viés de cada um. O peso segue o erro que sobra depois disso, medido nos últimos 90 dias com previsões feitas 1 dia antes: um modelo que erra sempre para o mesmo lado é fácil de corrigir.' +
     (novos.length
       ? ` (*) ${novos.join(' e ')} ainda não ${um ? 'tem' : 'têm'} histórico de 1 dia antes: ${um ? 'o erro mostrado é' : 'os erros mostrados são'} do próprio dia, e o peso fica limitado ao do melhor modelo.`
       : '');
@@ -210,6 +210,7 @@ function desenharModelos(dias) {
     : '';
 
   const erro = (id, qual) => (dados(id) ? numero(dados(id)[qual], 1) + (dados(id)[EMPRESTADO] ? '*' : '') : '–');
+  const ajustes = dias.map((p) => p[v].ajuste);
   preencherTabela(
     $('pv-mod'),
     [
@@ -231,6 +232,9 @@ function desenharModelos(dias) {
           '',
         ],
       },
+      ...(ajustes.some(existe)
+        ? [{ classe: 'referencia', celulas: ['Ajuste pelo tempo', ...ajustes.map((x) => comSinal(x, 1)), '', '', '', ''] }]
+        : []),
       ...ids.map((id) => ({
         celulas: [
           nomeDoModelo(id),
@@ -252,7 +256,7 @@ function desenharErros() {
   $('pv-ep').textContent = e1
     ? `Erro médio no último ano, contra ${e1.n} dias medidos na A735.` +
       (previsao.desde
-        ? ` Até a véspera de ${diaCurto(deIso(previsao.desde)).split(' ')[1]}, é uma simulação que só usa o que o robô já saberia em cada data. Dali em diante, conta a previsão publicada aqui.`
+        ? ` Até a véspera de ${diaCurto(deIso(previsao.desde)).split(' ')[1]}, é uma simulação da receita atual, em que cada data só usa previsões e medições anteriores a ela. Dali em diante, conta o que foi publicado aqui.`
         : '')
     : '';
   const lado = (e) => [

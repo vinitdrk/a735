@@ -1,10 +1,11 @@
 // Previsões do Open-Meteo. Cada dia previsto fica em dados/dias/<data>.json:
 // { em: hora da última coleta completa, v: { variável: { modelo: { antecedência: [24 valores] } } } }
 import { mkdir, readdir, writeFile } from 'node:fs/promises';
-import { ANTECEDENCIAS, APIS, ESTACAO, MODELOS, SEM_RAJADA, WN3 } from '../site/js/config.js';
+import { ANTECEDENCIAS, APIS, ESTACAO, INICIO_PREVISOES, MODELOS, SEM_RAJADA, WN3 } from '../site/js/config.js';
 import { existe } from '../site/js/numeros.js';
 import { deIso, diaDe, inicioDoDia, iso } from '../site/js/tempo.js';
-import { AGORA_H, aviso, buscarJson, espera, lerJson, semTempo } from './util.mjs';
+import { RESUMOS, resumirDia } from './dia.mjs';
+import { AGORA_H, aviso, buscarJson, espera, gravar, lerJson, semTempo } from './util.mjs';
 
 const PASTA = 'dados/dias';
 const ANTIGAS = process.env.OM_BASE || 'https://previous-runs-api.open-meteo.com';
@@ -15,6 +16,7 @@ const PONTO = `latitude=${ESTACAO.lat}&longitude=${ESTACAO.lon}&elevation=${ESTA
 export const RODADA_VELHA = 36;
 /** Faltando no máximo dois modelos, a coleta conta como completa. */
 export const BASTANTE = MODELOS.length - 2;
+export const DIAS_POR_CONSULTA = 30;
 
 async function pedir(parametros, rota = `${ANTIGAS}/v1/forecast`) {
   const { json, cabecalho } = await buscarJson(`${rota}?${PONTO}&${parametros}`, { valido: (j) => j?.hourly });
@@ -94,28 +96,36 @@ function guardarFutura(dia, hora, api, modelo, valor) {
 }
 
 /**
- * Busca os dias a…b para todos os modelos, variáveis e antecedências.
+ * Busca de um modelo os dias a…b, com todas as variáveis e antecedências.
  * @param {number} hoje a partir de depois de amanhã, a previsão do mesmo dia é passageira
- * @returns {Promise<Set<string>>} modelos que responderam
+ * @returns {Promise<number>} quantos valores vieram
  */
+async function coletarModelo(id, a, b, hoje) {
+  const H = await pedir(`hourly=${HORARIAS}&models=${id}&start_date=${iso(a)}&end_date=${iso(b)}`);
+  let n = 0;
+  for (let i = 0; i < H.time.length; i++) {
+    const hora = H.time[i] / 3600;
+    const dia = diaDe(hora);
+    const D = abertos.get(dia) || (await abrir(dia));
+    for (const api of APIS)
+      for (const l of ANTECEDENCIAS) {
+        const x = H[nomeNaApi(api, l)]?.[i];
+        if (!existe(x)) continue;
+        n++;
+        if (l === 0 && dia > hoje + 1) guardarFutura(dia, hora, api, id, x);
+        else guardar(D, dia, hora, api, id, l, x);
+      }
+  }
+  return n;
+}
+
+/** Busca os dias a…b em todos os modelos. Devolve os que responderam. */
 export async function coletar(a, b, hoje) {
   const feitos = new Set();
   for (const { id } of MODELOS) {
     if (semTempo()) break;
     try {
-      const H = await pedir(`hourly=${HORARIAS}&models=${id}&start_date=${iso(a)}&end_date=${iso(b)}`);
-      for (let i = 0; i < H.time.length; i++) {
-        const hora = H.time[i] / 3600;
-        const dia = diaDe(hora);
-        const D = abertos.get(dia) || (await abrir(dia));
-        for (const api of APIS)
-          for (const l of ANTECEDENCIAS) {
-            const x = H[nomeNaApi(api, l)]?.[i];
-            if (!existe(x)) continue;
-            if (l === 0 && dia > hoje + 1) guardarFutura(dia, hora, api, id, x);
-            else guardar(D, dia, hora, api, id, l, x);
-          }
-      }
+      await coletarModelo(id, a, b, hoje);
       feitos.add(id);
     } catch (e) {
       aviso(`${id}, ${iso(a)} a ${iso(b)}: ${e.message}`);
@@ -124,6 +134,34 @@ export async function coletar(a, b, hoje) {
   if (feitos.size >= BASTANTE) for (let d = a; d <= Math.min(b, hoje + 1); d++) carimbar(await abrir(d), d);
   console.log(`previsões de ${iso(a)} a ${iso(b)}: ${feitos.size} de ${MODELOS.length} modelos`);
   return feitos;
+}
+
+/** Até que data, para trás, o histórico de cada modelo já foi buscado. */
+const REGISTRO = 'dados/modelos.json';
+
+/** Modelo que acabou de entrar na lista ganha também as previsões antigas que o Open-Meteo tiver dele. */
+export async function buscarHistoricoDosNovos(hoje) {
+  // sem registro é a primeira execução de todas: a coleta dos dias antigos já traz todos os modelos
+  const todos = Object.fromEntries(MODELOS.map(({ id }) => [id, INICIO_PREVISOES]));
+  const registro = await lerJson(REGISTRO, todos);
+  const inicio = deIso(INICIO_PREVISOES);
+  for (const { id } of MODELOS) {
+    let b = registro[id] ? deIso(registro[id]) - 1 : hoje - 4;
+    while (b >= inicio && !semTempo()) {
+      const a = Math.max(inicio, b - DIAS_POR_CONSULTA + 1);
+      try {
+        const n = await coletarModelo(id, a, b, hoje);
+        console.log(`histórico de ${id}, ${iso(a)} a ${iso(b)}: ${n} valores`);
+        b = n ? a - 1 : inicio - 1; // um bloco vazio quer dizer que o arquivo dele começa depois
+        registro[id] = iso(b + 1);
+      } catch (e) {
+        aviso(`histórico de ${id}: ${e.message}`);
+        break;
+      }
+      await gravarDias();
+    }
+  }
+  await gravar(REGISTRO, `${JSON.stringify(registro, null, 1)}\n`);
 }
 
 /* ---------- rodadas ---------- */
@@ -197,11 +235,11 @@ export async function fotografarWN3(rota, hoje) {
 }
 
 /**
- * Máxima, mínima e chuva que a rodada atual de cada modelo prevê para hoje e os próximos 7 dias.
+ * O que a rodada atual de cada modelo prevê para hoje e os próximos 7 dias: dias[k][resumo][modelo].
  * Usa o que acabou de ser coletado. Modelo que não respondeu agora ou com rodada velha fica de fora.
  */
 export async function proximosDias(hoje, { horas }, responderam) {
-  const dias = Array.from({ length: 8 }, () => ({ max: {}, min: {}, mm: {} }));
+  const dias = Array.from({ length: 8 }, () => Object.fromEntries(Object.keys(RESUMOS).map((nome) => [nome, {}])));
   const serieDe = async (dia, api, modelo) =>
     futuras.get(dia)?.[api]?.[modelo]?.[0] ?? (await abrir(dia)).v[api]?.[modelo]?.[0] ?? [];
   for (const { id } of MODELOS) {
@@ -210,19 +248,13 @@ export async function proximosDias(hoje, { horas }, responderam) {
       aviso(`${id}: rodada com mais de ${RODADA_VELHA} h, fora da combinada`);
       continue;
     }
-    for (let k = 0; k < 8; k++) {
-      const temps = (await serieDe(hoje + k, 'temperature_2m', id)).filter(existe);
-      // a chuva de cada hora é a da hora que terminou: o dia vai da 1h à meia-noite
-      const chuvas = [
-        ...(await serieDe(hoje + k, 'precipitation', id)).slice(1),
-        (await serieDe(hoje + k + 1, 'precipitation', id))[0],
-      ].filter(existe);
-      if (temps.length >= 22) {
-        dias[k].max[id] = Math.max(...temps);
-        dias[k].min[id] = Math.min(...temps);
+    for (let k = 0; k < 8; k++)
+      for (const [nome, { api, comeca }] of Object.entries(RESUMOS)) {
+        const doDia = (await serieDe(hoje + k, api, id)).slice(comeca);
+        const doSeguinte = comeca ? (await serieDe(hoje + k + 1, api, id)).slice(0, comeca) : [];
+        const valor = resumirDia(nome, [...doDia, ...doSeguinte].filter(existe));
+        if (valor !== null) dias[k][nome][id] = valor;
       }
-      if (chuvas.length >= 22) dias[k].mm[id] = chuvas.reduce((s, x) => s + x, 0);
-    }
   }
   return dias;
 }

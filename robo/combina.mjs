@@ -1,8 +1,10 @@
-// Previsão combinada da A735: máxima e mínima do dia.
-// Cada modelo perde o viés dos 30 dias anteriores e pesa pelo erro que teve nos 90 anteriores (1 / erro quadrático²).
-// Para o passado, só entra o que o robô já saberia na data: ERA5 ajustado depois de 6 dias, medição depois que o INMET fecha o mês.
+// Previsão combinada da A735: máxima e mínima do dia, em duas etapas.
+// 1. Média dos modelos: cada um perde o viés dos 30 dias anteriores e pesa pelo erro que teve nos 90 anteriores (1 / erro quadrático²).
+// 2. Ajuste pelo tempo previsto (ajuste.mjs): desconta o que essa média costuma errar em dias parecidos.
+// Para cada data do passado só entra o que veio antes dela: a medição até a véspera e, onde a estação falhou, o ERA5 depois de 6 dias.
 import { ANTECEDENCIAS } from '../site/js/config.js';
 import { existe } from '../site/js/numeros.js';
+import { aprender, descrever } from './ajuste.mjs';
 
 export const DIAS_VIES = 30;
 export const DIAS_PESO = 90;
@@ -19,12 +21,6 @@ const duasCasas = (x) => +x.toFixed(2);
 const quadrado = (x) => x * x;
 const igual = (x) => x;
 
-/** Dia em que o INMET costuma publicar o mês do dia d: o quinto do mês seguinte. */
-const publicadoEm = (d) => {
-  const t = new Date(d * 864e5);
-  return Math.round(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 1) / 864e5) + 4;
-};
-
 /**
  * O que se sabe de cada modelo no dia u.
  *
@@ -36,11 +32,11 @@ const publicadoEm = (d) => {
  * @param base {F, C} do mesmo dia, para os modelos novos
  * @param modelos se vier, calcula também o erro mostrado na tabela
  */
-function aprende({ F, C, regua, u, base, modelos }) {
+function conhecer({ F, C, regua, u, base, modelos }) {
   const media = (serie, dias, f) => {
     let soma = 0;
     let n = 0;
-    for (let j = Math.max(0, u - dias - ATRASO_ERA); j < u; j++) {
+    for (let j = Math.max(0, u - dias); j < u; j++) {
       const real = regua(j, u);
       const x = serie?.[j];
       if (!existe(real) || !existe(x)) continue;
@@ -137,67 +133,93 @@ function avaliacao({ B, F, C, medido, hoje }) {
 
 /**
  * @param F F[variável][antecedência][modelo] = Float32Array(nd)
+ * @param tempo tempo[antecedência][dia] = { chuva, sol, orvalho } previstos, na média dos modelos
  * @param est medido na estação; era: ERA5 ajustado, para o que ela não mediu
  * @param hoje índice do dia de hoje
- * @param prox prox[k][variável][modelo]: rodada atual para hoje + k
+ * @param prox prox[k]: rodada atual para hoje + k, com { max: { modelo: valor }, min, tempo }
  * @param emitidas emitidas[variável][antecedência][dia]: o que o site publicou
  */
-export function combinar({ d0, nd, F, est, era, hoje, prox, emitidas }) {
+export function combinar({ d0, nd, F, tempo, est, era, hoje, prox, emitidas }) {
   const saida = { serie: {}, erro: {}, prox: [] };
-  const publicado = (j) => publicadoEm(j + d0) - d0;
   for (const v of ['max', 'min']) {
     saida.serie[v] = [];
     saida.erro[v] = [];
-    const doEra = (j) => era?.[v][j] ?? NaN;
-    const sabidoEm = (j, u) => {
-      if (u >= publicado(j) && existe(est[v][j])) return est[v][j];
-      return u >= j + ATRASO_ERA ? doEra(j) : NaN;
+    /** O valor real do dia j que se conhece no dia u. */
+    const regua = (j, u) => {
+      if (existe(est[v][j])) return est[v][j];
+      return u >= j + ATRASO_ERA ? (era?.[v][j] ?? NaN) : NaN;
     };
-    const sabidoAgora = (j) => (existe(est[v][j]) ? est[v][j] : doEra(j));
 
-    let base = null;
+    let base = null; // previsões do mesmo dia, para os modelos novos
+    let vespera = null; // média da antecedência anterior: a mesma rodada, um dia antes
+    let atualVespera = NaN;
     for (const l of ANTECEDENCIAS) {
+      // etapa 1: a média dos modelos em cada dia do passado e na rodada atual
       const f = F[v][l];
       const C = Object.fromEntries(Object.keys(f).map((m) => [m, new Float32Array(nd).fill(NaN)]));
-      const B = new Float32Array(nd).fill(NaN);
+      const media = new Float32Array(nd).fill(NaN);
       for (let d = 0; d < hoje; d++) {
-        const { vies, peso } = aprende({ F: f, C, regua: sabidoEm, u: d - l, base });
+        const { vies, peso } = conhecer({ F: f, C, regua, u: d - l, base });
         const corrigidas = {};
         for (const m in vies) if (existe(f[m]?.[d])) corrigidas[m] = C[m][d] = f[m][d] - vies[m];
         const b = junta(corrigidas, peso);
-        if (b) B[d] = b.valor;
+        if (b) media[d] = b.valor;
       }
-      // o que foi mesmo publicado vale mais que a simulação
-      for (const d in emitidas[v][l] || {}) B[d] = emitidas[v][l][d];
+      const atual =
+        prox[l] && rodadaAtual(prox[l][v], conhecer({ F: f, C, regua, u: hoje, base, modelos: Object.keys(prox[l][v]) }));
 
-      const erro = avaliacao({ B, F: f, C, medido: est[v], hoje });
+      // etapa 2: o ajuste pelo tempo previsto
+      vespera ??= media;
+      const erros = media.map((x, d) => est[v][d] - x);
+      const erroOntem = (d) => (l ? undefined : erros[d - 1] || 0);
+      const tracos = Array.from({ length: hoje }, (_, d) =>
+        descrever({ dia: d0 + d, tempo: tempo[l][d], valor: media[d], ontem: vespera[d - 1], erroOntem: erroOntem(d) }),
+      );
+      const corrigir = aprender(tracos, erros);
+      const publicadas = emitidas[v][l] || {};
+      const final = media.map((x, d) => {
+        // o que foi mesmo publicado vale mais que a simulação
+        if (d in publicadas) return publicadas[d];
+        return x + ((tracos[d] && corrigir(tracos[d], d - l)) ?? 0);
+      });
+      if (atual) {
+        const ontem = l ? atualVespera : media[hoje - 1];
+        const x = descrever({ dia: d0 + hoje + l, tempo: prox[l].tempo, valor: atual.valor, ontem, erroOntem: erroOntem(hoje) });
+        const ajuste = x && corrigir(x, hoje);
+        saida.prox[l] = {
+          ...saida.prox[l],
+          [v]: { v: umaCasa(atual.valor + (ajuste ?? 0)), ajuste: existe(ajuste) ? umaCasa(ajuste) : null, m: atual.m },
+        };
+      }
+
+      const erro = avaliacao({ B: final, F: f, C, medido: est[v], hoje });
       if (erro) {
         let soma = 0;
         let n = 0;
-        for (let j = Math.max(0, hoje - DIAS_PESO - ATRASO_ERA); j < hoje; j++) {
-          const real = sabidoAgora(j);
-          if (!existe(real) || !existe(B[j])) continue;
-          soma += Math.abs(B[j] - real);
+        for (let j = Math.max(0, hoje - DIAS_PESO); j < hoje; j++) {
+          const real = regua(j, Infinity);
+          if (!existe(real) || !existe(final[j])) continue;
+          soma += Math.abs(final[j] - real);
           n++;
         }
         erro.m90 = n ? duasCasas(soma / n) : null;
       }
       saida.erro[v][l] = erro;
-      saida.serie[v][l] = Array.from(B, (x) => (existe(x) ? umaCasa(x) : null));
+      saida.serie[v][l] = Array.from(final, (x) => (existe(x) ? umaCasa(x) : null));
 
-      if (prox[l])
-        saida.prox[l] = {
-          ...saida.prox[l],
-          [v]: emitir(prox[l][v], aprende({ F: f, C, regua: sabidoAgora, u: hoje, base, modelos: Object.keys(prox[l][v]) })),
-        };
       base ??= { F: f, C };
+      vespera = media;
+      atualVespera = atual?.valor ?? NaN;
     }
   }
   return saida;
 }
 
-/** A previsão de agora: valor e, por modelo, [previsão corrigida, peso em %, erro sem correção, erro corrigido, erro emprestado do mesmo dia]. */
-function emitir(previstas, { vies, peso, erro }) {
+/**
+ * A média dos modelos na rodada atual e, por modelo:
+ * [previsão corrigida, peso em %, erro sem correção, erro corrigido, erro emprestado do mesmo dia].
+ */
+function rodadaAtual(previstas, { vies, peso, erro }) {
   const corrigidas = {};
   for (const m in previstas) if (existe(previstas[m]) && vies[m] != null) corrigidas[m] = previstas[m] - vies[m];
   const b = junta(corrigidas, peso);
@@ -206,5 +228,5 @@ function emitir(previstas, { vies, peso, erro }) {
     const fatia = peso[m] ? Math.round((100 * peso[m]) / b.total) : 0;
     return [m, [umaCasa(x), fatia, umaCasa(erro[m].cru), umaCasa(erro[m].corrigido), erro[m].emprestado ? 1 : 0]];
   };
-  return { v: umaCasa(b.valor), m: Object.fromEntries(Object.entries(corrigidas).map(linha)) };
+  return { valor: b.valor, m: Object.fromEntries(Object.entries(corrigidas).map(linha)) };
 }

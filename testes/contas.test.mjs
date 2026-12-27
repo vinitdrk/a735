@@ -70,6 +70,22 @@ test('todos os modelos completos são medidos nos mesmos horários; o incompleto
   assert.equal(linhas[1].q.n, 9);
 });
 
+test('modelo que começou no meio do período não encurta a amostra dos outros', () => {
+  const n = 100;
+  const O = new Float64Array(n).fill(20);
+  const desde = (inicio) => Float64Array.from({ length: n }, (_, i) => (i < inicio ? NaN : 21));
+  const ranking = (inicio) => {
+    const previsoes = [
+      { modelo: { id: 'antigo' }, P: desde(0) },
+      { modelo: { id: 'recente' }, P: desde(inicio) },
+    ];
+    const { linhas, indices } = avaliar({ c: C, O, R: O, previsoes });
+    return [indices.length, linhas.find((l) => l.modelo.id === 'recente').parcial];
+  };
+  assert.deepEqual(ranking(15), [100, true]);
+  assert.deepEqual(ranking(5), [95, false], 'um pouco de atraso não importa');
+});
+
 test('sem previsão ou sem medição não há ranking', () => {
   const vazio = new Float64Array(5).fill(NaN);
   assert.deepEqual(avaliar({ c: C, O: vazio, R: vazio, previsoes: [{ modelo: { id: 'x' }, P: f(1, 2, 3, 4, 5) }] }), {

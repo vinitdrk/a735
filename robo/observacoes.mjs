@@ -1,9 +1,12 @@
-// Medições da estação: arquivos anuais do INMET e CSVs da pasta inmet/, reunidos em dados/obs/<ano>.json.
+// Medições da estação, reunidas em dados/obs/<ano>.json. Vêm de três lugares: as leituras de hora em hora na rede da OMM,
+// os CSVs da pasta inmet/ e, por último e valendo mais que os outros, os arquivos anuais do INMET.
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
-import { ESTACAO } from '../site/js/config.js';
+import { COL, ESTACAO } from '../site/js/config.js';
+import { leiturasTransmitidas } from '../site/js/estacao.js';
 import { decodificar, dentroDosLimites, lerINMET } from '../site/js/inmet.js';
+import { existe } from '../site/js/numeros.js';
 import { csvDoAno, situacaoAno } from './historico.mjs';
-import { AGORA, aviso, gravar, lerJson, semTempo } from './util.mjs';
+import { AGORA, AGORA_H, aviso, espera, gravar, lerJson, semTempo } from './util.mjs';
 
 const PASTA = 'dados/obs';
 const REGISTRO = 'dados/inmet-anos.json';
@@ -24,7 +27,7 @@ export const emOrdem = (obs) => [...obs].sort((a, b) => a[0] - b[0]);
 
 /**
  * Junta uma leitura às guardadas. Medida vazia nunca apaga outra.
- * @param {boolean} oficial o arquivo anual corrige o que já havia; um CSV enviado à mão só preenche o que falta
+ * @param {boolean} oficial o arquivo anual corrige o que já havia; o resto só preenche o que falta
  * @returns {boolean} se algo mudou
  */
 export function juntar(obs, hora, leitura, oficial) {
@@ -62,6 +65,30 @@ async function lerAnuais(incluir) {
   await gravar(REGISTRO, `${JSON.stringify(registro, null, 1)}\n`);
 }
 
+/** O que toda leitura transmitida traz. A chuva e a radiação dependem do sensor. */
+const SEMPRE = Object.values(COL).filter((c) => c !== COL.radiacao && c !== COL.chuva);
+/** Horas sem leitura a partir das quais vale avisar na página da execução. */
+const MUITO_SILENCIO = 24;
+
+/** Leituras de hora em hora. Só ficam disponíveis por um ou dois dias, então cada execução traz as que faltam. */
+async function lerTransmitidas(obs, incluir) {
+  const falta = (hora) => !SEMPRE.every((c) => existe(obs.get(hora)?.[c]));
+  for (let t = 1; ; t++) {
+    try {
+      const { leituras, falhas } = await leiturasTransmitidas(falta, process.env.WIS_BASE);
+      for (const [hora, valores] of leituras) incluir(hora, valores, false);
+      console.log(`leituras transmitidas pela A735: ${leituras.length} horas novas`);
+      if (falhas) aviso(`${falhas} leituras transmitidas não puderam ser lidas`);
+      const silencio = AGORA_H - Math.max(...obs.keys());
+      if (silencio > MUITO_SILENCIO) aviso(`a A735 não transmite há ${silencio} horas`);
+      return;
+    } catch (e) {
+      if (t === 3) return aviso(`leituras transmitidas: ${e.message}`);
+      await espera(5e3 * t);
+    }
+  }
+}
+
 async function lerEnviados(incluir) {
   const nomes = (await readdir('inmet').catch(() => [])).filter((n) => /\.(csv|txt)$/i.test(n)).sort();
   for (const nome of nomes) {
@@ -84,6 +111,7 @@ export async function observacoes() {
   const incluir = (hora, leitura, oficial) => {
     if (juntar(obs, hora, leitura, oficial)) mudou.add(anoDe(hora));
   };
+  await lerTransmitidas(obs, incluir);
   if (!process.env.SEM_INMET) await lerAnuais(incluir);
   await lerEnviados(incluir);
   const lista = emOrdem(obs);

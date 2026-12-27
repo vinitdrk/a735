@@ -1,7 +1,9 @@
-// Busca direta no Open-Meteo, para quando a pessoa pede ou quando o robô se atrasa. Cobre só o que ainda pode ter mudado:
-// os últimos 3 dias e os próximos 7. O resto do histórico já é definitivo nos arquivos do robô.
+// Busca direta, para quando a pessoa pede ou quando o robô se atrasa: previsões no Open-Meteo e leituras na rede da OMM.
+// Cobre só o que ainda pode ter mudado: previsões dos últimos 3 dias e dos próximos 7, e o que a estação mediu depois da
+// última coleta do robô. O resto do histórico já é definitivo nos arquivos dele.
 import { ANTECEDENCIAS, ESTACAO, MODELOS, SEM_RAJADA, VARIAVEIS, WN3 } from './config.js';
-import { receberAoVivo } from './dados.js';
+import { oIndice, receberAoVivo, receberLeituras } from './dados.js';
+import { leiturasTransmitidas } from './estacao.js';
 import { existe } from './numeros.js';
 import { hoje, horaAgora, iso } from './tempo.js';
 
@@ -29,13 +31,22 @@ async function pedir(rota, modelo, horarias) {
 }
 class Pausa extends Error {}
 
+/** Horas que a estação mediu depois da última coleta do robô. Devolve quantas vieram. */
+async function buscarLeituras() {
+  const { leituras } = await leiturasTransmitidas((hora) => hora > oIndice().obsAte);
+  receberLeituras(leituras);
+  return leituras.length;
+}
+
 /**
  * @param v variável
  * @param aoAvancar (feitos, total)
- * @returns {Promise<{feitos: number, motivo: string}>} motivo, se algum modelo não veio: "rede", "pausa" ou o texto do serviço
+ * @returns {Promise<{feitos: number, medidas: number, motivo: string}>} modelos que vieram, horas medidas novas e, se algum
+ * modelo não veio, o motivo: "rede", "pausa" ou o texto do serviço
  */
 export async function buscarAoVivo(v, aoAvancar) {
   const { api } = VARIAVEIS[v];
+  const leituras = buscarLeituras().catch(() => 0);
   const fila = MODELOS.filter((m) => !SEM_RAJADA(m.id, api));
   const total = fila.length;
   let feitos = 0;
@@ -57,7 +68,7 @@ export async function buscarAoVivo(v, aoAvancar) {
   };
   await Promise.all(Array.from({ length: JUNTOS }, operario));
   if (feitos && api !== 'wind_gusts_10m') await rodadaNovaDoWN3(api).catch(() => {});
-  return { feitos, motivo };
+  return { feitos, medidas: await leituras, motivo };
 }
 
 /** O servidor de conjuntos recebe o WeatherNext 3 cerca de um dia antes do outro. Vale para as horas que ainda vêm. */

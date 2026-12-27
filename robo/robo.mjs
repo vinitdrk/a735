@@ -1,5 +1,5 @@
 // Robô do site A735. Roda no GitHub Actions, sem dependências.
-//   1. junta as medições do INMET (arquivos anuais e CSVs da pasta inmet/)
+//   1. junta as medições da estação (transmitidas de hora em hora, arquivos anuais do INMET e CSVs da pasta inmet/)
 //   2. completa os buracos da estação com o ERA5 ajustado a ela
 //   3. coleta no Open-Meteo as previsões recentes, as próximas e as antigas que ainda faltam
 //   4. combina os modelos numa previsão própria de máxima e mínima
@@ -11,13 +11,23 @@ import { deIso, diaDe } from '../site/js/tempo.js';
 import { atualizarEra, completar, normalEra } from './era5.mjs';
 import { montar } from './montar.mjs';
 import { emOrdem, lerGuardadas, observacoes } from './observacoes.mjs';
-import { BASTANTE, coletar, faltaDefinitiva, fotografarWN3, futuras, gravarDias, proximosDias, rodadas } from './previsoes.mjs';
+import {
+  BASTANTE,
+  DIAS_POR_CONSULTA,
+  buscarHistoricoDosNovos,
+  coletar,
+  faltaDefinitiva,
+  fotografarWN3,
+  futuras,
+  gravarDias,
+  proximosDias,
+  rodadas,
+} from './previsoes.mjs';
 import { AGORA, AGORA_H, SO_MONTAR, aviso, gravar, lerJson, semTempo } from './util.mjs';
 
 const INICIO = deIso(INICIO_PREVISOES);
 /** Dias antigos por execução; o resto fica para a próxima. */
 const MAX_DIAS_ANTIGOS = Number(process.env.MAX_DIAS) || 300;
-const DIAS_POR_CONSULTA = 30;
 
 /** Dias com medição ou ERA5 que ainda não têm previsão definitiva, do mais novo para o mais velho. */
 async function diasAntigos(lista, era5, hoje) {
@@ -76,6 +86,7 @@ let coleta = { prox: [], rodadas: {} };
 if (SO_MONTAR) coleta.rodadas = (await lerJson('dados/previsao.json', {})).rodadas || {};
 else {
   coleta = await coletarTudo(hoje);
+  await buscarHistoricoDosNovos(hoje);
   await coletarAntigos(await diasAntigos(lista, era5, hoje), hoje);
 }
 await montar({ lista, hoje, eras, era5, normalEra: normal, ...coleta, futuras });

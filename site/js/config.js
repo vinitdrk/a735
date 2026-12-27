@@ -1,6 +1,6 @@
 // O que o site e o robô precisam saber em comum: a estação, os modelos e as variáveis.
 
-export const VERSAO = '2.0';
+export const VERSAO = '2.1';
 /** Formato dos arquivos em dados/. Se o robô publicar outro, a página aberta se recarrega. */
 export const FORMATO = 3;
 
@@ -14,11 +14,13 @@ export const ANTECEDENCIAS = [0, 1, 2, 3, 4, 5, 6, 7];
 
 export const WN3 = 'google_weathernext3_ensemble_mean';
 
+/** conjunto: média de vários cenários do mesmo modelo, em vez de uma previsão só. */
 // prettier-ignore
 export const MODELOS = [
-  { id: WN3, nome: 'WeatherNext 3', origem: 'Google, IA' },
+  { id: WN3, nome: 'WeatherNext 3', origem: 'Google, IA', conjunto: true },
   { id: 'ecmwf_ifs', nome: 'IFS', origem: 'ECMWF' },
   { id: 'ecmwf_aifs025_single', nome: 'AIFS', origem: 'ECMWF, IA' },
+  { id: 'ecmwf_aifs025_ensemble_mean', nome: 'AIFS conjunto', origem: 'ECMWF, IA', conjunto: true },
   { id: 'gfs_seamless', nome: 'GFS', origem: 'NOAA' },
   { id: 'ncep_aigfs025', nome: 'AIGFS', origem: 'NOAA, IA' },
   { id: 'icon_seamless', nome: 'ICON', origem: 'DWD, Alemanha' },

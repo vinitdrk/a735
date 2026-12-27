@@ -12,8 +12,9 @@ import { deIso } from '../site/js/tempo.js';
 import { combinar } from '../robo/combina.mjs';
 import { prepararPagina } from '../robo/montar.mjs';
 import { juntar } from '../robo/observacoes.mjs';
+import { DA_A735, comData } from './mensagens.mjs';
 
-test('o arquivo oficial corrige; o CSV enviado à mão só preenche', () => {
+test('o arquivo oficial corrige; o resto só preenche', () => {
   const leitura = (t, u = null) => [t, null, null, u, null, null, null, null, null, null, null];
   const obs = new Map([[1, leitura(20)]]);
   assert.equal(juntar(obs, 1, leitura(25, 60), false), true);
@@ -36,7 +37,7 @@ test('a página aponta para a pasta do código e leva o índice', () => {
 });
 
 test('a combinada não olha o futuro e dá mais peso a quem erra menos', () => {
-  const nd = 200;
+  const nd = 500;
   const d0 = deIso('2024-01-01');
   const real = Float32Array.from({ length: nd }, (_, i) => 30 + 3 * Math.sin(i / 9));
   const ruido = (i, k) => (((i * 7919 + k * 104729) % 101) / 50 - 1) * (k + 1) * 0.6; // o modelo k erra proporcionalmente a k+1
@@ -46,13 +47,15 @@ test('a combinada não olha o futuro e dá mais peso a quem erra menos', () => {
       Object.fromEntries(nomes.map((m, k) => [m, Float32Array.from(real, (x, i) => x + 1 + ruido(i, k))])),
     ),
   });
+  const tempo = (i) => ({ chuva: (i % 5) / 5, sol: 200 + (i % 7) * 10, orvalho: 12 + (i % 11) });
   const montar = (est) => {
     const f = F();
-    const prox = [{ max: Object.fromEntries(nomes.map((m) => [m, 33])), min: {} }];
+    const prox = [{ max: Object.fromEntries(nomes.map((m) => [m, 33])), min: {}, tempo: tempo(3) }];
     return combinar({
       d0,
       nd,
       F: { max: f.max, min: f.max },
+      tempo: Array.from({ length: 8 }, () => Array.from({ length: nd }, (_, i) => tempo(i))),
       est: { max: est, min: est },
       era: { max: real, min: real },
       hoje: nd,
@@ -63,20 +66,37 @@ test('a combinada não olha o futuro e dá mais peso a quem erra menos', () => {
   const A = montar(real);
   const pesos = nomes.map((m) => A.prox[0].max.m[m][1]);
   assert.ok(pesos[0] > pesos[1] && pesos[1] > pesos[2] && pesos[2] > pesos[4], pesos.join());
-  assert.ok(Math.abs(A.prox[0].max.v - 32) < 0.3, 'tira o viés de +1');
-  // estragar as medições dos últimos 20 dias não pode mudar o que foi simulado antes disso
-  const outro = real.slice().fill(0, nd - 20);
-  assert.deepEqual(montar(outro).serie.max[1].slice(0, nd - 20), A.serie.max[1].slice(0, nd - 20));
+  const { v, ajuste } = A.prox[0].max;
+  assert.ok(Number.isFinite(ajuste), 'com 500 dias já ajusta pelo tempo previsto');
+  assert.ok(Math.abs(v - ajuste - 32) < 0.3, 'a média tira o viés de +1');
+  // estragar as medições dos últimos 20 dias só pode mexer nas previsões feitas depois do primeiro deles
+  const B = montar(real.slice().fill(0, nd - 20));
+  for (const l of [0, 1, 7]) {
+    const feitasAntes = nd - 20 + l + 1;
+    assert.deepEqual(B.serie.max[l].slice(0, feitasAntes), A.serie.max[l].slice(0, feitasAntes), `${l} dias antes`);
+    assert.notDeepEqual(B.serie.max[l], A.serie.max[l]);
+  }
 });
 
-/* O robô inteiro, com um Open-Meteo de mentira, numa pasta temporária. */
+/* O robô inteiro, com uma internet de mentira, numa pasta temporária. */
 const horas = (de, ate) => {
   const [a, b] = [Date.parse(`${de}T03:00Z`) / 36e5, Date.parse(`${ate}T03:00Z`) / 36e5 + 24];
   return Array.from({ length: b - a }, (_, i) => a + i);
 };
-function openMeteoFalso(pedido, resposta) {
+const TRANSMITIDAS = horas('2024-01-20', '2024-01-20').slice(0, 10);
+function internetFalsa(pedido, resposta) {
   const url = new URL(pedido.url, 'http://x');
   const q = Object.fromEntries(url.searchParams);
+  if (q.prefix) {
+    const nome = (h) => `${q.prefix}${new Date(h * 36e5).toISOString().slice(0, 13).replace(/-/g, '')}0000.bufr4`;
+    const entradas = TRANSMITIDAS.map((h) => `<Contents><Key>${nome(h)}</Key><LastModified>2024</LastModified></Contents>`);
+    return resposta.end(entradas.join(''));
+  }
+  const mensagem = /_(\d{4})(\d\d)(\d\d)T(\d\d)0000\.bufr4$/.exec(url.pathname);
+  if (mensagem) {
+    const [, ano, mes, dia, hora] = mensagem.map(Number);
+    return resposta.end(comData(DA_A735, Date.UTC(ano, mes - 1, dia, hora) / 36e5));
+  }
   let corpo;
   if (url.pathname.endsWith('meta.json')) corpo = { last_run_initialisation_time: Date.parse('2024-01-20T06:00Z') / 1e3 };
   else if (q.daily) corpo = { daily: { time: ['1991-01-01'], ...Object.fromEntries(q.daily.split(',').map((v) => [v, [1]])) } };
@@ -97,7 +117,7 @@ function openMeteoFalso(pedido, resposta) {
 
 test('o robô inteiro: coleta, grava e monta um site coerente', { timeout: 120e3 }, async () => {
   const pasta = await mkdtemp(join(tmpdir(), 'a735-'));
-  const servidor = createServer(openMeteoFalso).listen(0);
+  const servidor = createServer(internetFalsa).listen(0);
   const base = `http://127.0.0.1:${servidor.address().port}`;
   try {
     for (const p of ['robo', 'site', 'package.json']) await cp(p, join(pasta, p), { recursive: true });
@@ -110,8 +130,16 @@ test('o robô inteiro: coleta, grava e monta um site coerente', { timeout: 120e3
       join(pasta, 'inmet/tabela.csv'),
       `Data;Hora UTC;Temp. Ins. (C);Temp. Max. (C);Temp. Min. (C);Umi. Ins. (%)\n${csv.join('\n')}`,
     );
+    // um modelo que entrou agora na lista e os dias antigos, que já estavam completos sem ele
+    const novo = MODELOS.at(-1).id;
+    await mkdir(join(pasta, 'dados/dias'), { recursive: true });
+    const conhecidos = Object.fromEntries(MODELOS.slice(0, -1).map((m) => [m.id, '2024-01-01']));
+    await writeFile(join(pasta, 'dados/modelos.json'), JSON.stringify(conhecidos));
+    for (let d = 1; d <= 16; d++)
+      await writeFile(join(pasta, `dados/dias/2024-01-${String(d).padStart(2, '0')}.json`), JSON.stringify({ em: 1e6, v: {} }));
     const env = {
       ...process.env,
+      WIS_BASE: base,
       OM_BASE: base,
       ENS_BASE: base,
       ERA_BASE: base,
@@ -122,7 +150,8 @@ test('o robô inteiro: coleta, grava e monta um site coerente', { timeout: 120e3
       GITHUB_ACTIONS: '',
     };
     const { stdout } = await promisify(execFile)('node', ['robo/robo.mjs'], { cwd: pasta, env });
-    assert.match(stdout, /11 de 11 modelos/);
+    assert.match(stdout, new RegExp(`${MODELOS.length} de ${MODELOS.length} modelos`));
+    assert.match(stdout, /transmitidas pela A735: 10 horas novas/);
     assert.doesNotMatch(stdout, /::warning|::error/);
 
     const ler = async (nome) => JSON.parse(await readFile(join(pasta, '_site/dados', nome), 'utf8'));
@@ -139,6 +168,11 @@ test('o robô inteiro: coleta, grava e monta um site coerente', { timeout: 120e3
     const obs = await ler(`obs/2024-01.${indice.arquivos.obs['2024-01']}.json`);
     const temp = expandir(obs.medido[0].v, obs.medido[0].e);
     assert.equal(temp[0], 21.5);
+    assert.equal(temp[TRANSMITIDAS[9] - obs.t0], 34.9, 'a leitura transmitida entra sem CSV');
+    assert.equal(indice.obsAte, TRANSMITIDAS[9]);
+    const completado = JSON.parse(await readFile(join(pasta, 'dados/dias/2024-01-10.json'), 'utf8'));
+    assert.deepEqual(Object.keys(completado.v.temperature_2m), [novo], 'o modelo novo ganha os dias antigos');
+    assert.equal(JSON.parse(await readFile(join(pasta, 'dados/modelos.json'), 'utf8'))[novo], '2024-01-01');
     assert.equal(indice.ate, deIso('2024-01-27'));
     // depois de amanhã em diante, a previsão do próprio dia vai para o site mas não para o repositório
     const depois = JSON.parse(await readFile(join(pasta, 'dados/dias/2024-01-24.json'), 'utf8'));
