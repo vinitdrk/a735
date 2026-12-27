@@ -130,6 +130,10 @@ test('o robô inteiro: coleta, grava e monta um site coerente', { timeout: 120e3
       join(pasta, 'inmet/tabela.csv'),
       `Data;Hora UTC;Temp. Ins. (C);Temp. Max. (C);Temp. Min. (C);Umi. Ins. (%)\n${csv.join('\n')}`,
     );
+    // o histórico inteiro da estação, no tamanho de verdade: conta que só funciona com lista curta tem de falhar aqui
+    await mkdir(join(pasta, 'dados/obs'), { recursive: true });
+    const antigas = horas('2008-01-01', '2023-12-19').map((h) => [h, 25, 26, 24, 60, 17, 966, 2, 90, 5, null, null]);
+    await writeFile(join(pasta, 'dados/obs/2008.json'), JSON.stringify(antigas));
     // um modelo que entrou agora na lista e os dias antigos, que já estavam completos sem ele
     const novo = MODELOS.at(-1).id;
     await mkdir(join(pasta, 'dados/dias'), { recursive: true });

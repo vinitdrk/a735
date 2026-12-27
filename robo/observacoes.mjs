@@ -4,7 +4,7 @@ import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { COL, ESTACAO } from '../site/js/config.js';
 import { leiturasTransmitidas } from '../site/js/estacao.js';
 import { decodificar, dentroDosLimites, lerINMET } from '../site/js/inmet.js';
-import { existe } from '../site/js/numeros.js';
+import { existe, extremos } from '../site/js/numeros.js';
 import { csvDoAno, situacaoAno } from './historico.mjs';
 import { AGORA, AGORA_H, aviso, espera, gravar, lerJson, semTempo } from './util.mjs';
 
@@ -79,7 +79,7 @@ async function lerTransmitidas(obs, incluir) {
       for (const [hora, valores] of leituras) incluir(hora, valores, false);
       console.log(`leituras transmitidas pela A735: ${leituras.length} horas novas`);
       if (falhas) aviso(`${falhas} leituras transmitidas não puderam ser lidas`);
-      const silencio = AGORA_H - Math.max(...obs.keys());
+      const silencio = AGORA_H - extremos(obs.keys())?.[1];
       if (silencio > MUITO_SILENCIO) aviso(`a A735 não transmite há ${silencio} horas`);
       return;
     } catch (e) {
