@@ -260,5 +260,5 @@ export function completar(lista, eras, desdeDia) {
       if (desvio !== null && tem(era[v][d])) regua[v][d - p0] = era[v][d] + desvio;
     }
   }
-  return { horas, dias, ate: anos.at(-1).ate, diario: { d0: p0 + d0, era: regua } };
+  return { horas, dias, ate: anos.at(-1).ate, diario: { d0: p0 + d0, era: { ...regua, chuva: era.chuva.slice(p0) } } };
 }

@@ -1,7 +1,8 @@
 // A previsão do site: prepara os dados para a combinação (combina.mjs), anota o que foi publicado e escreve o resultado.
-import { ANTECEDENCIAS, INICIO_PREVISOES, MODELOS } from '../site/js/config.js';
+import { ANTECEDENCIAS, COL, INICIO_PREVISOES, MODELOS } from '../site/js/config.js';
 import { existe } from '../site/js/numeros.js';
 import { deIso, diaDe, horaLocal, iso, primeiroDia } from '../site/js/tempo.js';
+import { CHOVE, calibrar, choveu } from './chuva.mjs';
 import { combinar } from './combina.mjs';
 import { RESUMOS, resumirDia } from './dia.mjs';
 import { RODADA_VELHA } from './previsoes.mjs';
@@ -10,10 +11,8 @@ import { AGORA, AGORA_H, gravar, lerJson } from './util.mjs';
 const LIVRO = 'dados/emitidas.json';
 const ULTIMA = 'dados/previsao.json';
 /** Até que hora do próprio dia a previsão publicada ainda conta como previsão. */
-const HORA_LIMITE = { max: 15, min: 6 };
+const HORA_LIMITE = { max: 15, min: 6, chuva: 6 };
 const D0 = deIso(INICIO_PREVISOES);
-/** Milímetros no dia a partir dos quais um modelo prevê chuva. */
-const CHOVE = 1;
 
 const vazia = (n) => new Float32Array(n).fill(NaN);
 
@@ -52,13 +51,13 @@ function seguidas(meses, antecedencia, nd) {
 const SEM_CONJUNTO = MODELOS.filter((m) => !m.conjunto).map((m) => m.id);
 /** Com 7 dias de antecedência só quatro modelos têm radiação, e às vezes um deles falha. */
 const MIN_MODELOS = 3;
-/** O tempo previsto para um dia, na média dos modelos: fração que prevê chuva, radiação e ponto de orvalho. */
+/** O tempo previsto para um dia, na média dos modelos: fração que prevê chuva, milímetros, radiação e ponto de orvalho. */
 function tempoPrevisto(valorDe) {
   const media = (resumo, f = (x) => x) => {
     const valores = SEM_CONJUNTO.map((m) => valorDe(resumo, m)).filter(existe);
     return valores.length >= MIN_MODELOS ? valores.reduce((s, x) => s + f(x), 0) / valores.length : NaN;
   };
-  return { chuva: media('mm', (x) => (x >= CHOVE ? 1 : 0)), sol: media('sol'), orvalho: media('orvalho') };
+  return { chuva: media('mm', (x) => (x >= CHOVE ? 1 : 0)), mm: media('mm'), sol: media('sol'), orvalho: media('orvalho') };
 }
 
 /** Máxima e mínima medidas. O INMET dá os extremos da hora que terminou: o dia vai da 1h à meia-noite. */
@@ -78,16 +77,31 @@ function extremosMedidos(lista, nd) {
   return medido;
 }
 
+/** Chuva medida em cada dia, da 1h à meia-noite. */
+function chuvaMedida(lista, nd) {
+  const mm = new Float64Array(nd);
+  const horas = new Uint8Array(nd);
+  for (const [hora, r] of lista) {
+    const dia = diaDe(hora - 1) - D0;
+    if (dia < 0 || dia >= nd || !existe(r[COL.chuva])) continue;
+    mm[dia] += r[COL.chuva];
+    horas[dia]++;
+  }
+  return mm.map((x, d) => (horas[d] < 20 ? NaN : x));
+}
+
 function mediana(lista) {
   const a = [...lista].sort((x, y) => x - y);
   const meio = a.length >> 1;
   return a.length % 2 ? a[meio] : (a[meio - 1] + a[meio]) / 2;
 }
 
-/** Quantos modelos preveem chuva, de quantos, e a mediana deles. */
-function resumoDaChuva(mm) {
+/** Quantos modelos preveem chuva, de quantos, a mediana deles e a chance de chover, em %. */
+function resumoDaChuva(mm, chance) {
   const valores = SEM_CONJUNTO.map((m) => mm[m]).filter(existe);
-  return valores.length ? [valores.filter((x) => x >= CHOVE).length, valores.length, +mediana(valores).toFixed(1)] : null;
+  if (!valores.length) return null;
+  const quantos = valores.filter((x) => x >= CHOVE).length;
+  return [quantos, valores.length, +mediana(valores).toFixed(1), existe(chance) ? Math.round(100 * chance) : null];
 }
 
 /** Anota no livro o que está sendo publicado agora. A primeira previsão do dia fica mesmo se sair tarde. */
@@ -96,7 +110,7 @@ function anotar(livro, proximas, hoje) {
   proximas.forEach((p, k) => {
     for (const [v, limite] of Object.entries(HORA_LIMITE)) {
       if (!p?.[v]) continue;
-      const linha = (livro[v][k] ??= {});
+      const linha = ((livro[v] ??= {})[k] ??= {});
       const dia = iso(hoje + k);
       if (agora < limite || linha[dia] == null) linha[dia] = p[v].v;
     }
@@ -120,23 +134,31 @@ export async function previsaoPropria({ meses, lista, hoje, era5, prox, rodadas 
     if (d < nd) (emitidas[v][l] ??= {})[d] = x;
   });
 
-  const era = era5 && { max: [], min: [] };
-  if (era5) for (const v of ['max', 'min']) era5.diario.era[v].forEach((x, i) => (era[v][i + era5.diario.d0 - D0] = x));
+  const era = era5 && { max: [], min: [], chuva: [] };
+  if (era5) for (const v of ['max', 'min', 'chuva']) era5.diario.era[v].forEach((x, i) => (era[v][i + era5.diario.d0 - D0] = x));
 
   const F = resumirPrevisoes(meses, nd);
+  const tempo = ANTECEDENCIAS.map((l) =>
+    Array.from({ length: nd }, (_, d) => tempoPrevisto((resumo, m) => F[resumo][l][m]?.[d])),
+  );
+  const proximos = prox.map((p) => ({ ...p, tempo: tempoPrevisto((resumo, m) => p[resumo][m]) }));
+  const real = choveu(chuvaMedida(lista, nd), era?.chuva);
+  const chances = proximos.map((p, k) => calibrar(tempo[k], real)(p.tempo));
   const R = combinar({
     d0: D0,
     nd,
     F,
-    tempo: ANTECEDENCIAS.map((l) => Array.from({ length: nd }, (_, d) => tempoPrevisto((resumo, m) => F[resumo][l][m]?.[d]))),
+    tempo,
     est: extremosMedidos(lista, nd),
     era,
     hoje: nd,
-    prox: prox.map((p) => ({ ...p, tempo: tempoPrevisto((resumo, m) => p[resumo][m]) })),
+    prox: proximos,
     emitidas,
   });
   if (R.prox.some(Boolean)) {
-    anotar(livro, R.prox, hoje);
+    // a chance fica anotada para, daqui a uns meses, conferir se 30% quer mesmo dizer 30%
+    const paraAnotar = R.prox.map((p, k) => ({ ...p, chuva: existe(chances[k]) ? { v: Math.round(100 * chances[k]) } : null }));
+    anotar(livro, paraAnotar, hoje);
     await gravar(LIVRO, `${JSON.stringify(livro, null, 1)}\n`);
   }
   // o que já foi publicado para hoje e adiante entra na série
@@ -156,7 +178,7 @@ export async function previsaoPropria({ meses, lista, hoje, era5, prox, rodadas 
       dia: iso(hoje + k),
       max: R.prox[k]?.max || null,
       min: R.prox[k]?.min || null,
-      chuva: resumoDaChuva(p.mm),
+      chuva: resumoDaChuva(p.mm, chances[k]),
       mm: umaCasa(p.mm),
     })),
   };

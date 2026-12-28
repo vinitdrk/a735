@@ -207,6 +207,7 @@ details summary { padding: 12px 0; font-weight: 500; cursor: pointer; }
 .texto > h1 { max-width: 22ch; }
 .texto > p { max-width: 64ch; margin-top: 12px; }
 .texto .bloco > p { max-width: 68ch; margin: 6px 0 10px; }
+#pv-corpo > .acoes { margin-top: 18px; }
 .dias { margin: 24px 0 0; padding: 0; border-top: 1px solid var(--linha); list-style: none; }
 .dia { display: grid; grid-template-columns: 96px 160px 52px minmax(0, 1fr) 52px; align-items: center; gap: 0 14px; min-height: 58px; border-bottom: 1px solid var(--linha); }
 .dia .quando { font: 600 19px/1.2 var(--numeros); white-space: nowrap; }

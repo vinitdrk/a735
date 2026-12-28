@@ -3,8 +3,8 @@ import { ANTECEDENCIAS, nomeDoModelo } from './config.js';
 import { carregarClimatologia, carregarPrevisao, oIndice } from './dados.js';
 import { ligarDica } from './dica.js';
 import { comSinal, existe, extremos, numero, plural } from './numeros.js';
-import { $, cria, preencherTabela } from './pagina.js';
-import { MESES, deIso, diaCurto, hoje, horaAgora, horaLocal, momento, partes } from './tempo.js';
+import { $, baixar, cria, preencherTabela, responder } from './pagina.js';
+import { MESES, deIso, diaCurto, hoje, horaAgora, horaLocal, iso, momento, partes } from './tempo.js';
 
 let previsao = null;
 let normal = null; // por mês: [máxima, mínima]
@@ -67,7 +67,9 @@ function escreverManchete(dias) {
   }
   const f = margem('max', p);
   if (f) frases.push(`Pelos erros do último ano, a chance é de 80% de ela ficar entre ${numero(f[0], 0)} e ${graus(f[1])}.`);
-  if (p.chuva)
+  const chance = chanceDeChuva(p);
+  if (chance !== null) frases.push(`A chance de chuva é de ${chance}%.`);
+  else if (p.chuva)
     frases.push(
       p.chuva[0]
         ? `${p.chuva[0]} de ${p.chuva[1]} modelos ${plural(p.chuva[0], 'prevê', 'preveem')} chuva.`
@@ -78,14 +80,22 @@ function escreverManchete(dias) {
 }
 
 /* ---------- os próximos dias ---------- */
-function textoDaChuva({ chuva }) {
-  if (!chuva) return '';
-  const [quantos, total, mm] = chuva;
+/** Em passos de 5%: a conta não é mais precisa que isso. Nunca promete 0 nem 100. */
+function chanceDeChuva({ chuva }) {
+  if (!existe(chuva?.[3])) return null;
+  return Math.min(95, Math.max(5, Math.round(chuva[3] / 5) * 5));
+}
+function textoDaChuva(p) {
+  if (!p.chuva) return '';
+  const [quantos, total, mm] = p.chuva;
+  const chance = chanceDeChuva(p);
+  if (chance !== null) return `chuva ${chance}%${mm >= 1 ? `, ${numero(mm, 0)} mm` : ''}`;
   if (!quantos) return 'sem chuva';
   return `chuva em ${quantos} de ${total} modelos${mm >= 1 ? `, ${numero(mm, 0)} mm` : ''}`;
 }
 
-function desenharDias(dias) {
+/** Pontas do eixo de temperatura, em múltiplos de 5. */
+function escalaDos(dias) {
   const valores = dias.flatMap((p) => [
     p.min.v,
     p.max.v,
@@ -96,6 +106,11 @@ function desenharDias(dias) {
   const [min, max] = extremos(valores);
   const a = Math.floor((min - 0.5) / 5) * 5;
   const b = Math.ceil((max + 0.5) / 5) * 5;
+  return { a, b };
+}
+
+function desenharDias(dias) {
+  const { a, b } = escalaDos(dias);
   const x = (v) => `${((v - a) / (b - a)) * 100}%`;
   const grade = [];
   for (let v = a; v <= b; v += 5) grade.push(v);
@@ -153,6 +168,7 @@ function desenharDias(dias) {
           ['Mínima', umaCasa(p.min.v), 'var(--azul)'],
           ...faixa(fMin),
           ...(n ? [['Normal do mês', `${numero(n[1], 1)} e ${umaCasa(n[0])}`]] : []),
+          ...(p.chuva ? [['Preveem chuva', `${p.chuva[0]} de ${p.chuva[1]} modelos`]] : []),
         ],
       }),
     });
@@ -280,5 +296,39 @@ function desenharErros() {
     })),
   );
 }
+
+/* ---------- imagem ---------- */
+$('pv-png').onclick = async () => {
+  const botao = $('pv-png');
+  const dias = diasAFrente();
+  botao.disabled = true;
+  try {
+    const { desenharImagem } = await import('./imagem.js');
+    const imagem = await desenharImagem({
+      titulo: 'Previsão para José Bonifácio',
+      subtitulo: `${diaCurto(dias[0].d)} a ${diaCurto(dias.at(-1).d)}, atualizada em ${momento(previsao.em)}`,
+      dias: dias.map((p) => ({
+        nome: diaCurto(p.d).split('/')[0], // a imagem pode ser vista outro dia: nada de "hoje"
+        chuva: textoDaChuva(p),
+        min: p.min.v,
+        max: p.max.v,
+        margemMin: margem('min', p),
+        margemMax: margem('max', p),
+        normal: normalDe(p)?.slice(0, 2),
+      })),
+      escala: escalaDos(dias),
+      rodape: [
+        'Azul, mínima; laranja, máxima. A faixa em volta acertou 8 de cada 10 dias; o traço é o normal do mês.',
+        `${location.host}${location.pathname}, com dados de INMET e Open-Meteo`,
+      ],
+    });
+    baixar(`previsao-jose-bonifacio-${iso(hoje())}.png`, imagem);
+    responder(botao, 'Imagem baixada');
+  } catch {
+    responder(botao, 'Não deu para criar a imagem');
+  } finally {
+    botao.disabled = false;
+  }
+};
 
 $('pv-qual').onchange = () => desenharModelos(diasAFrente());

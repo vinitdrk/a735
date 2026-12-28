@@ -80,9 +80,10 @@ export async function copiar(botao, texto) {
     responder(botao, 'O navegador não deixou copiar');
   }
 }
-/** O começo invisível (BOM) faz o Excel reconhecer os acentos. */
-export function baixar(nome, texto) {
-  const url = URL.createObjectURL(new Blob(['\ufeff', texto], { type: 'text/csv;charset=utf-8' }));
+/** Baixa um CSV, dado como texto, ou outro arquivo já pronto. O começo invisível (BOM) faz o Excel reconhecer os acentos. */
+export function baixar(nome, conteudo) {
+  const csv = () => new Blob(['\ufeff', conteudo], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(conteudo instanceof Blob ? conteudo : csv());
   cria('a', { href: url, download: nome }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10e3);
 }

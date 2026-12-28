@@ -175,6 +175,7 @@
   <h1 id="pv-t">Previsão para José Bonifácio</h1>
   <p id="pv-p" class="suave"></p>
   <div id="pv-corpo" hidden>
+    <div class="acoes"><button type="button" class="botao" id="pv-png">Baixar imagem</button></div>
     <ol class="dias" id="pv-dias"></ol>
     <div class="legenda">
       <span><i class="mostra bola min"></i>mínima</span>
@@ -203,7 +204,7 @@
       <h2 id="pv-ct">Como é feita</h2>
       <p class="suave">Primeiro, a média dos modelos. Cada um perde o erro médio dele nos 30 dias anteriores e pesa conforme o que errou nos 90 anteriores: quem erra o dobro conta dezesseis vezes menos.</p>
       <p class="suave">Depois, um ajuste pelo tempo previsto. Ele procura, entre os dias já medidos na A735, os que mais se parecem em chuva, sol, umidade, temperatura e época do ano, e desconta o que a média costuma errar neles. Em noites secas, por exemplo, a estação esfria mais do que os modelos preveem.</p>
-      <p class="suave">A chuva não passa por correção e mostra só quantos modelos preveem 1 mm ou mais, sem contar as médias de cenários. É uma previsão automática: para avisos de tempo severo, consulte o INMET e a Defesa Civil.</p>
+      <p class="suave">A chance de chuva é a de cair 1 mm ou mais em algum momento do dia. Ela olha quantos modelos preveem chuva e quanto, sem contar as médias de cenários, e responde em quantos por cento dos dias parecidos choveu de verdade. A referência é o pluviômetro da A735 e, onde ele falhou, o ERA5. Os milímetros são a mediana dos modelos. É uma previsão automática: para avisos de tempo severo, consulte o INMET e a Defesa Civil.</p>
     </section>
   </div>
 </section>
@@ -227,7 +228,7 @@
 
 <footer>
   <div class="largura">
-    <p>Medições: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">INMET, estação automática A735</a>, pela <a href="https://registry.opendata.aws/wis2-global-cache/" target="_blank" rel="noopener">rede WIS2 da OMM</a>. Previsões e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Versão 2.1.1<span id="rodape-gh" hidden>, com o <a href="https://github.com/" target="_blank" rel="noopener">código no GitHub</a></span>.</p>
+    <p>Medições: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">INMET, estação automática A735</a>, pela <a href="https://registry.opendata.aws/wis2-global-cache/" target="_blank" rel="noopener">rede WIS2 da OMM</a>. Previsões e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Versão 2.2<span id="rodape-gh" hidden>, com o <a href="https://github.com/" target="_blank" rel="noopener">código no GitHub</a></span>.</p>
   </div>
 </footer>
 
