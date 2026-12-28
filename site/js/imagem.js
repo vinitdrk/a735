@@ -8,9 +8,10 @@ const ALTO = 112; // de cada dia
 const PE = 132;
 const TRILHO = [404, 916];
 
-/** As cores da página, já no tema claro ou escuro de agora. */
-function coresDaPagina() {
+/** As cores da página no tema pedido, "light" ou "dark". */
+function coresDaPagina(tema) {
   const amostra = document.createElement('span');
+  amostra.style.colorScheme = tema;
   document.body.append(amostra);
   const cor = (nome) => {
     amostra.style.color = `var(--${nome})`;
@@ -29,16 +30,17 @@ const TEXTO = 'Barlow, Arial, sans-serif';
  * @param dias { nome, data, chuva, min, max, margemMin, margemMax, normal: [máx, mín] } de cada linha
  * @param escala { a, b }: temperaturas das pontas do eixo
  * @param rodape linhas de texto do pé
+ * @param tema "light" ou "dark"
  * @returns {Promise<Blob>}
  */
-export async function desenharImagem({ titulo, subtitulo, dias, escala: { a, b }, rodape }) {
+export async function desenharImagem({ titulo, subtitulo, dias, escala: { a, b }, rodape, tema }) {
   await Promise.all([`600 40px Condensada`, `500 40px Condensada`, `400 24px Barlow`].map((f) => document.fonts.load(f)));
   const altura = TOPO + dias.length * ALTO + PE;
   const tela = document.createElement('canvas');
   tela.width = LARGURA;
   tela.height = altura;
   const g = tela.getContext('2d');
-  const cor = coresDaPagina();
+  const cor = coresDaPagina(tema);
   const x = (v) => TRILHO[0] + ((v - a) / (b - a)) * (TRILHO[1] - TRILHO[0]);
   const escrever = (texto, px, py, fonte, tinta, alinhar = 'left') => {
     g.font = fonte;

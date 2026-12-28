@@ -175,7 +175,13 @@
   <h1 id="pv-t">Previsão para José Bonifácio</h1>
   <p id="pv-p" class="suave"></p>
   <div id="pv-corpo" hidden>
-    <div class="acoes"><button type="button" class="botao" id="pv-png">Baixar imagem</button></div>
+    <div class="acoes">
+      <button type="button" class="botao" id="pv-png">Baixar imagem</button>
+      <div class="opcoes" id="pv-tema" role="radiogroup" aria-label="Tema da imagem">
+        <label><input type="radio" name="pv-tema" value="light" checked><span>Clara</span></label>
+        <label><input type="radio" name="pv-tema" value="dark"><span>Escura</span></label>
+      </div>
+    </div>
     <ol class="dias" id="pv-dias"></ol>
     <div class="legenda">
       <span><i class="mostra bola min"></i>mínima</span>
@@ -228,7 +234,7 @@
 
 <footer>
   <div class="largura">
-    <p>Medições: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">INMET, estação automática A735</a>, pela <a href="https://registry.opendata.aws/wis2-global-cache/" target="_blank" rel="noopener">rede WIS2 da OMM</a>. Previsões e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Versão 2.2<span id="rodape-gh" hidden>, com o <a href="https://github.com/" target="_blank" rel="noopener">código no GitHub</a></span>.</p>
+    <p>Medições: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">INMET, estação automática A735</a>, pela <a href="https://registry.opendata.aws/wis2-global-cache/" target="_blank" rel="noopener">rede WIS2 da OMM</a>. Previsões e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Versão 2.2.1<span id="rodape-gh" hidden>, com o <a href="https://github.com/" target="_blank" rel="noopener">código no GitHub</a></span>.</p>
   </div>
 </footer>
 
