@@ -1,6 +1,6 @@
 // O que o site e o robô precisam saber em comum: a estação, os modelos e as variáveis.
 
-export const VERSAO = '2.2.1';
+export const VERSAO = '2.2.2';
 /** Formato dos arquivos em dados/. Se o robô publicar outro, a página aberta se recarrega. */
 export const FORMATO = 3;
 

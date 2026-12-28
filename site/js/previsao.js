@@ -298,30 +298,6 @@ function desenharErros() {
 }
 
 /* ---------- imagem ---------- */
-/* O tema vem do aparelho, mas dá para escolher: o Samsung Internet escurece a página sem avisar o site. A escolha fica guardada. */
-const TEMA = 'a735-tema-da-imagem';
-const escuro = matchMedia('(prefers-color-scheme: dark)');
-const temas = document.querySelectorAll('#pv-tema input');
-function marcarTema() {
-  let tema = null;
-  try {
-    tema = localStorage.getItem(TEMA);
-  } catch {
-    // sem armazenamento, vale o do aparelho
-  }
-  tema ??= escuro.matches ? 'dark' : 'light';
-  for (const opcao of temas) opcao.checked = opcao.value === tema;
-}
-$('pv-tema').onchange = (e) => {
-  try {
-    localStorage.setItem(TEMA, e.target.value);
-  } catch {
-    // vale só até fechar a página
-  }
-};
-escuro.addEventListener('change', marcarTema);
-marcarTema();
-
 $('pv-png').onclick = async () => {
   const botao = $('pv-png');
   const dias = diasAFrente();
@@ -341,7 +317,6 @@ $('pv-png').onclick = async () => {
         normal: normalDe(p)?.slice(0, 2),
       })),
       escala: escalaDos(dias),
-      tema: document.querySelector('#pv-tema input:checked').value,
       rodape: [
         'Azul, mínima; laranja, máxima. A faixa em volta acertou 8 de cada 10 dias; o traço é o normal do mês.',
         `${location.host}${location.pathname}, com dados de INMET e Open-Meteo`,
