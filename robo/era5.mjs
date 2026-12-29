@@ -2,7 +2,7 @@
 // e, ajustada à estação, completa as horas que ela não mediu.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { COL, ESTACAO, N_COLUNAS } from '../site/js/config.js';
-import { FUSO } from '../site/js/tempo.js';
+import { FUSO, diaDe, iso } from '../site/js/tempo.js';
 import { AGORA, aviso, buscarJson, lerJson, semTempo } from './util.mjs';
 
 // prettier-ignore
@@ -106,6 +106,45 @@ const ORIGEM = [
 const PISO = [-6, -6, -6, 4, -25, 900, 0, 0, 0, 0, 0];
 const TETO = [46, 46, 46, 100, 32, 1000, 60, 360, 70, 5000, 150];
 const MINIMO_DE_DIAS = 15;
+
+/** Pluviômetro entupido continua transmitindo, só que zero. Dias seguidos com quase nada nele e muita água no ERA5: travou. */
+const TRAVADO = { porDia: 1, noEra: 100 };
+
+/**
+ * Apaga a chuva dos períodos em que o pluviômetro travou, para o ERA5 entrar no lugar. As medições guardadas não mudam.
+ * @returns {{lista: Array, periodos: Array<[number, number]>}} medições sem essas chuvas, e os períodos, em dias
+ */
+export function semPluviometroTravado(lista, eras) {
+  const naEstacao = new Map();
+  for (const [hora, r] of lista)
+    if (r[COL.chuva] != null) naEstacao.set(diaDe(hora - 1), (naEstacao.get(diaDe(hora - 1)) || 0) + r[COL.chuva]);
+  const noEra = new Map();
+  for (const { t0, v } of eras)
+    v[COLUNAS.indexOf('precipitation')].forEach((x, i) => {
+      if (x) noEra.set(diaDe(t0 + i - 1), (noEra.get(diaDe(t0 + i - 1)) || 0) + x);
+    });
+
+  const periodos = [];
+  let atual = null;
+  const fechar = () => {
+    if (atual?.era >= TRAVADO.noEra) periodos.push([atual.de, atual.ate]);
+    atual = null;
+  };
+  for (const [dia, mm] of naEstacao) {
+    if (mm > TRAVADO.porDia) {
+      fechar();
+      continue;
+    }
+    atual ??= { de: dia, era: 0 };
+    atual.ate = dia;
+    atual.era += noEra.get(dia) || 0;
+  }
+  fechar();
+  if (!periodos.length) return { lista, periodos };
+  console.log(`pluviômetro travado: ${periodos.map((p) => p.map(iso).join(' a ')).join(', ')}`);
+  const travado = (dia) => periodos.some(([de, ate]) => dia >= de && dia <= ate);
+  return { lista: lista.map(([hora, r]) => [hora, travado(diaDe(hora - 1)) ? r.with(COL.chuva, null) : r]), periodos };
+}
 
 /** Desvio médio entre a estação e o ERA5 nos dias vizinhos que têm os dois. */
 function desvioMedio(estacao, era, vizinhos) {

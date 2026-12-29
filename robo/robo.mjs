@@ -8,7 +8,7 @@
 import { INICIO_PREVISOES } from '../site/js/config.js';
 import { existe } from '../site/js/numeros.js';
 import { deIso, diaDe } from '../site/js/tempo.js';
-import { atualizarEra, completar, normalEra } from './era5.mjs';
+import { atualizarEra, completar, normalEra, semPluviometroTravado } from './era5.mjs';
 import { montar } from './montar.mjs';
 import { emOrdem, lerGuardadas, observacoes } from './observacoes.mjs';
 import {
@@ -69,13 +69,14 @@ async function coletarTudo(hoje) {
 }
 
 const hoje = diaDe(AGORA_H);
-const lista = SO_MONTAR ? emOrdem(await lerGuardadas()) : await observacoes();
+let lista = SO_MONTAR ? emOrdem(await lerGuardadas()) : await observacoes();
 
 let eras = [];
 let era5 = null;
 let normal = null;
 try {
   eras = await atualizarEra();
+  ({ lista } = semPluviometroTravado(lista, eras));
   era5 = completar(lista, eras, INICIO);
   normal = await normalEra();
 } catch (e) {

@@ -93,16 +93,23 @@ function chuvaMedida(lista, nd) {
 }
 
 /**
- * Se houve temporal na estação: rajada de 50 km/h ou mais, ou 15 mm numa hora só.
- * Só conta dia com os dois sensores: sem pluviômetro (parado desde o fim de 2025), a chuva forte passaria por dia calmo.
+ * Se passou temporal na estação: rajada de 50 km/h, ou a assinatura da frente de rajada, em que a temperatura cai 4 °C numa
+ * hora, com o ar a 80% e vento de 30 km/h. De 2007 a 2025, choveu em 84% das vezes em que a assinatura apareceu.
+ * A chuva medida não entra: o pluviômetro está parado desde o fim de 2025, e a conta mudaria de um período para outro.
  */
-function temporalMedido(lista, nd) {
+export function temporalMedido(lista, nd) {
   const dias = Array.from({ length: nd }, () => ({ horas: 0, houve: false }));
+  let antes = [];
   for (const [hora, r] of lista) {
     const dia = dias[diaDe(hora - 1) - D0];
-    if (!dia || !existe(r[COL.rajada]) || !existe(r[COL.chuva])) continue;
+    const anterior = antes[0] === hora - 1 ? antes[1] : null;
+    antes = [hora, r];
+    const [temp, umidade, rajada] = [r[COL.temp], r[COL.umidade], r[COL.rajada] * 3.6];
+    if (!dia || !existe(temp) || !existe(umidade) || !existe(r[COL.rajada])) continue;
     dia.horas++;
-    if (r[COL.rajada] * 3.6 >= 50 || r[COL.chuva] >= 15) dia.houve = true;
+    const vento = Math.max(rajada, (anterior?.[COL.rajada] ?? 0) * 3.6);
+    const esfriou = existe(anterior?.[COL.temp]) && anterior[COL.temp] - temp >= 4;
+    if (rajada >= 50 || (esfriou && umidade >= 80 && vento >= 30)) dia.houve = true;
   }
   return dias.map(({ horas, houve }) => (horas >= 20 ? houve : null));
 }
