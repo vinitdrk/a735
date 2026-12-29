@@ -51,6 +51,15 @@ export const REGRAS = {
     houve: ({ max, min, normal }, d) =>
       existe(max[d]) && existe(min[d]) ? min[d] <= normal(d)[1] - 5 || max[d] <= normal(d)[0] - 6 : null,
   },
+  // Na relva faz em média 4 °C menos que no abrigo (ESALQ): com 4 °C na estação já pode gelar. Nas noites de geada a previsão
+  // sai 1 a 2 °C quente demais, por isso avisa a partir de 5 °C.
+  geada: {
+    preve(dia, k) {
+      const { min } = dia(k) || {};
+      return existe(min) ? { sim: min <= 5, valor: min, forca: -min } : null;
+    },
+    houve: ({ min }, d) => (existe(min[d]) ? min[d] <= 4 : null),
+  },
   queda: {
     preve(dia, k) {
       const x = mudou(dia, k);

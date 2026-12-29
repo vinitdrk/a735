@@ -42,6 +42,12 @@ test('queda compara com dois dias antes, medidos se já passaram', () => {
   assert.deepEqual([queda.de, queda.ate, queda.valor], [0, 1, -7]);
 });
 
+test('geada avisa a partir de 5 °C', () => {
+  assert.equal(so(rodar({ 1: { min: 5.4 } }), 'geada').length, 0);
+  const [geada] = so(rodar({ 1: { min: 4.6 }, 2: { min: 3.1 } }), 'geada');
+  assert.deepEqual([geada.de, geada.ate, geada.pico, geada.valor], [1, 2, 2, 3.1]);
+});
+
 test('temporal pede chuva e rajada; rajada sozinha não basta', () => {
   const rajada = modelos([45, 50, 42]);
   assert.equal(so(rodar({ 2: { rajada } }), 'temporal').length, 0);

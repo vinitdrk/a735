@@ -95,6 +95,10 @@ const TEXTO_DO_AVISO = {
     'Frio fora do normal',
     `Mínima de ${graus(p.min.v)} e máxima de ${graus(p.max.v)}, com normal de ${graus(normalDe(p)?.[1])} e ${graus(normalDe(p)?.[0])}.`,
   ],
+  geada: (a, p) => [
+    'Risco de geada',
+    `Mínima de ${graus(p.min.v)} na estação. Rente ao chão costuma fazer uns 4\u00a0°C a menos, o que já pode gelar a relva.`,
+  ],
   queda: (a, p) => ['Queda de temperatura', `A máxima cai ${graus(-a.valor)} em dois dias e chega a ${graus(p.max.v)}.`],
   subida: (a, p) => ['Esquenta rápido', `A máxima sobe ${graus(a.valor)} em dois dias e chega a ${graus(p.max.v)}.`],
   chuva: (a) => [
@@ -119,7 +123,9 @@ function avisosDos(dias, nomeDe) {
       titulo,
       quando: de === ate ? nomeDe(de.d) : `${nomeDe(de.d)} a ${nomeDe(ate.d).toLowerCase()}`,
       texto: texto.trim(),
-      acerto: existe(a.acerto) ? `Avisos assim se confirmaram em cerca de ${a.acerto}% das vezes.` : '',
+      acerto: existe(a.acerto)
+        ? `Avisos assim se confirmaram em cerca de ${a.acerto}% das vezes.`
+        : 'Ainda há poucos casos para medir o acerto.',
       comum: existe(a.comum) ? `É algo que acontece em ${Math.max(1, a.comum)}% dos dias.` : '',
       cor: COR_DO_AVISO[a.tipo] || 'azul',
     };
@@ -141,7 +147,7 @@ function desenharAvisos(dias) {
   $('pv-avisos').hidden = !itens.length;
   $('pv-calmo').hidden = Boolean(itens.length) || !previsao.avisos;
   $('pv-calmo').textContent =
-    `Sem avisos até ${nomeDoDia(dias.at(-1).d)}: os modelos não indicam calor, frio, chuva forte, temporal, ar seco nem mudança brusca fora do comum.`;
+    `Sem avisos até ${nomeDoDia(dias.at(-1).d)}: os modelos não indicam calor, frio, geada, chuva forte, temporal, ar seco nem mudança brusca fora do comum.`;
 }
 
 /* ---------- os próximos dias ---------- */
