@@ -88,7 +88,7 @@ const TEXTO_DO_AVISO = {
   calor: (a, p) => [
     a.seguidos >= 5 ? 'Onda de calor' : 'Calor fora do normal',
     `Máxima de até ${graus(p.max.v)}, com normal de ${graus(normalDe(p)?.[0])}. ` +
-      (a.total ? `${a.quantos} de ${a.total} modelos preveem 5 °C ou mais acima do normal. ` : '') +
+      (a.total ? `${a.quantos} de ${a.total} modelos preveem 5\u00a0°C ou mais acima do normal. ` : '') +
       (a.seguidos > a.ate - a.de + 1 ? `Contando os dias já medidos, seriam ${a.seguidos} seguidos assim.` : ''),
   ],
   frio: (a, p) => [
@@ -99,35 +99,44 @@ const TEXTO_DO_AVISO = {
   subida: (a, p) => ['Esquenta rápido', `A máxima sobe ${graus(a.valor)} em dois dias e chega a ${graus(p.max.v)}.`],
   chuva: (a) => [
     'Chuva forte',
-    `${a.quantos} de ${a.total} modelos preveem ${a.limite} mm ou mais no mesmo dia. O mais chuvoso prevê ${numero(a.valor, 0)} mm.`,
+    `${a.quantos} de ${a.total} modelos preveem ${a.limite}\u00a0mm ou mais no mesmo dia. O mais chuvoso prevê ${numero(a.valor, 0)}\u00a0mm.`,
   ],
   temporal: (a) => [
     'Temporal possível',
-    `A maioria dos modelos prevê chuva, com rajadas em torno de ${numero(a.valor, 0)} km/h.`,
+    `A maioria dos modelos prevê chuva, com rajadas em torno de ${numero(a.valor, 0)}\u00a0km/h.`,
   ],
   seco: (a) => ['Ar seco', `A umidade cai a cerca de ${numero(a.valor, 0)}% à tarde.`],
 };
 
-function desenharAvisos(dias) {
-  const lista = (previsao.avisos || []).filter((a) => TEXTO_DO_AVISO[a.tipo] && a.ate >= dias[0].k);
+/** Os avisos que ainda valem, em palavras. nomeDe: como chamar cada dia. */
+function avisosDos(dias, nomeDe) {
   const doDia = (k) => dias.find((p) => p.k === k);
-  const itens = lista.flatMap((a) => {
+  return (previsao.avisos || []).flatMap((a) => {
     const [de, ate] = [doDia(Math.max(a.de, dias[0].k)), doDia(a.ate)];
-    const pico = doDia(a.pico) || de;
-    if (!de || !ate) return [];
-    const [titulo, texto] = TEXTO_DO_AVISO[a.tipo](a, pico);
-    const quando = de === ate ? nomeDoDia(de.d) : `${nomeDoDia(de.d)} a ${nomeDoDia(ate.d).toLowerCase()}`;
-    const comum = existe(a.comum) ? ` É algo que acontece em ${Math.max(1, a.comum)}% dos dias.` : '';
-    const acerto = existe(a.acerto) ? `Avisos assim se confirmaram em cerca de ${a.acerto}% das vezes.${comum}` : '';
-    return cria(
-      'li',
-      { className: COR_DO_AVISO[a.tipo] || 'azul' },
-      cria('strong', {}, titulo),
-      cria('span', { className: 'quando' }, quando),
-      cria('p', {}, texto.trim()),
-      ...(acerto ? [cria('p', { className: 'suave' }, acerto)] : []),
-    );
+    if (!TEXTO_DO_AVISO[a.tipo] || !de || !ate || a.ate < dias[0].k) return [];
+    const [titulo, texto] = TEXTO_DO_AVISO[a.tipo](a, doDia(a.pico) || de);
+    return {
+      titulo,
+      quando: de === ate ? nomeDe(de.d) : `${nomeDe(de.d)} a ${nomeDe(ate.d).toLowerCase()}`,
+      texto: texto.trim(),
+      acerto: existe(a.acerto) ? `Avisos assim se confirmaram em cerca de ${a.acerto}% das vezes.` : '',
+      comum: existe(a.comum) ? `É algo que acontece em ${Math.max(1, a.comum)}% dos dias.` : '',
+      cor: COR_DO_AVISO[a.tipo] || 'azul',
+    };
   });
+}
+
+function desenharAvisos(dias) {
+  const itens = avisosDos(dias, nomeDoDia).map((a) =>
+    cria(
+      'li',
+      { className: a.cor },
+      cria('strong', {}, a.titulo),
+      cria('span', { className: 'quando' }, a.quando),
+      cria('p', {}, a.texto),
+      ...(a.acerto ? [cria('p', { className: 'suave' }, `${a.acerto} ${a.comum}`.trim())] : []),
+    ),
+  );
   $('pv-avisos').replaceChildren(...itens);
   $('pv-avisos').hidden = !itens.length;
   $('pv-calmo').hidden = Boolean(itens.length) || !previsao.avisos;
@@ -360,11 +369,14 @@ $('pv-png').onclick = async () => {
   botao.disabled = true;
   try {
     const { desenharImagem } = await import('./imagem.js');
+    const nome = (d) => diaCurto(d).split('/')[0]; // a imagem pode ser vista outro dia: nada de "hoje"
+    const avisos = avisosDos(dias, nome);
     const imagem = await desenharImagem({
       titulo: 'Previsão para José Bonifácio',
       subtitulo: `${diaCurto(dias[0].d)} a ${diaCurto(dias.at(-1).d)}, atualizada em ${momento(previsao.em)}`,
+      avisos,
       dias: dias.map((p) => ({
-        nome: diaCurto(p.d).split('/')[0], // a imagem pode ser vista outro dia: nada de "hoje"
+        nome: nome(p.d),
         chuva: textoDaChuva(p),
         min: p.min.v,
         max: p.max.v,
@@ -375,6 +387,9 @@ $('pv-png').onclick = async () => {
       escala: escalaDos(dias),
       rodape: [
         'Azul, mínima; laranja, máxima. A faixa em volta acertou 8 de cada 10 dias; o traço é o normal do mês.',
+        ...(avisos.length
+          ? ['Avisos automáticos do site, não oficiais. Para tempo severo, consulte o INMET e a Defesa Civil.']
+          : []),
         `${location.host}${location.pathname}, com dados de INMET e Open-Meteo`,
       ],
     });
