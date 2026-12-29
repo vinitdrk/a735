@@ -3,7 +3,7 @@ import { carregarClimatologia } from './dados.js';
 import { desenharCurvas, eixoVertical, marcas } from './curvas.js';
 import { ligarDica } from './dica.js';
 import { abrirLonga, desenharLonga } from './longa.js';
-import { comSinal, existe, media, numero, plural } from './numeros.js';
+import { comSinal, diferenca, existe, media, numero, plural } from './numeros.js';
 import { $, cria, preencherTabela, svg } from './pagina.js';
 import { comUnidade } from './resposta.js';
 import { MESES, hoje, mesDe } from './tempo.js';
@@ -58,27 +58,39 @@ export function desenhar() {
   desenharLonga();
 }
 
+/** Diferença menor que isto não distingue um ano do normal: o próprio normal muda mais que isso conforme os anos que entram. */
+const PERTO = 0.2;
+/** De que anos é feito o normal de cada fonte: é o que muda o desvio quando se troca de fonte. */
+const DO_NORMAL = {
+  completa: (de) => `de todos os meses desde ${de}, com o ERA5 onde a estação não mediu`,
+  medida: (de) => `só dos meses que a estação mediu desde ${de}`,
+  era5: () => 'do ERA5 de 1991 a 2020',
+};
+
 function escreverTexto({ fonte, ano, normal, doAno, completo }) {
-  const desvios = doAno.flatMap((m, i) => (completo(i) ? [(m[MAX] + m[MIN] - normal[i][MAX] - normal[i][MIN]) / 2] : []));
-  const desvio = media(desvios);
-  const daEstacao = fonte !== 'era5';
-  $('cl-t').textContent = desvios.length
-    ? `${ano} ficou ${comUnidade(Math.abs(desvio), 1, '°C')} ${desvio >= 0 ? 'acima' : 'abaixo'} do normal${daEstacao ? ' na A735' : ' no ERA5'}`
-    : 'O normal de cada mês em José Bonifácio';
-  const quantos = `Média de ${desvios.length} ${plural(desvios.length, 'mês completo', 'meses completos')}`;
-  if (!daEstacao) {
-    $('cl-p').textContent = `${quantos}, comparada com 1991 a 2020. Dados até ${dataBr(clima.era5.ate)}.`;
+  const meses = MESES.flatMap((_, i) => (completo(i) ? [[doAno[i], normal[i]]] : []));
+  const deQuem = fonte === 'era5' ? 'no ERA5' : 'na A735';
+  if (!meses.length) {
+    $('cl-t').textContent = 'O normal de cada mês em José Bonifácio';
+    $('cl-p').textContent = '';
     return;
   }
+  const mediaDe = (k) => media(meses.map((par) => (par[k][MAX] + par[k][MIN]) / 2));
+  const [doPeriodo, comum] = [mediaDe(0), mediaDe(1)];
+  const desvio = diferenca(doPeriodo, comum);
+  const lado = `${comUnidade(Math.abs(desvio), 1, '°C')} ${desvio >= 0 ? 'acima' : 'abaixo'} do normal`;
+  const verbo = ano === mesDe(hoje()).slice(0, 4) ? 'está' : 'ficou';
+  $('cl-t').textContent = `${ano} ${verbo} ${Math.abs(desvio) <= PERTO ? 'perto do normal' : lado} ${deQuem}`;
   const soma = (k) => doAno.reduce((s, m) => s + (m?.[k] || 0), 0);
-  const [era, eraChuva] = [soma(DIAS_ERA), soma(DIAS_ERA_CHUVA)];
   const completados = [
-    [era, 'de temperatura'],
-    [eraChuva, 'de chuva'],
+    [soma(DIAS_ERA), 'de temperatura'],
+    [soma(DIAS_ERA_CHUVA), 'de chuva'],
   ].flatMap(([n, qual]) => (n ? [`${n} ${plural(n, 'dia', 'dias')} ${qual}`] : []));
   $('cl-p').textContent = [
-    `${quantos}, comparada com todos os ${fonte === 'completa' ? 'meses' : 'anos medidos'} desde ${dataBr(clima.de)}.`,
-    ...(completados.length ? [`Em ${ano}, o ERA5 completa ${completados.join(' e ')}.`] : []),
+    `Média de ${comUnidade(doPeriodo, 1, '°C')} em ${meses.length} ${plural(meses.length, 'mês completo', 'meses completos')}, contra ${comUnidade(comum, 1, '°C')} no normal ${plural(meses.length, 'desse mês', 'desses meses')}.`,
+    `O normal é a média ${DO_NORMAL[fonte](dataBr(clima.de))}.`,
+    ...(fonte !== 'era5' && completados.length ? [`Em ${ano}, o ERA5 completa ${completados.join(' e ')}.`] : []),
+    ...(fonte === 'era5' ? [`Dados até ${dataBr(clima.era5.ate)}.`] : []),
   ].join(' ');
 }
 

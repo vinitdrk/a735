@@ -3,20 +3,20 @@ import test from 'node:test';
 import { COLUNAS, semPluviometroTravado } from '../robo/era5.mjs';
 import { temporalMedido } from '../robo/propria.mjs';
 import { COL, INICIO_PREVISOES, N_COLUNAS } from '../site/js/config.js';
-import { deIso, inicioDoDia } from '../site/js/tempo.js';
+import { deIso, inicioDoDia, mesDe, primeiroDia } from '../site/js/tempo.js';
 
 const D0 = deIso(INICIO_PREVISOES);
 const leitura = (valores) => Object.assign(Array(N_COLUNAS).fill(null), valores);
 
 /** 40 dias de chuva na estação e no ERA5, com um só valor por dia, ao meio-dia. */
-function cenario(naEstacao, noEra) {
+function cenario(naEstacao, noEra, vizinhos) {
   const t0 = inicioDoDia(D0);
   const lista = naEstacao.flatMap((mm, d) =>
     Array.from({ length: 24 }, (_, i) => [t0 + d * 24 + i + 1, leitura({ [COL.chuva]: i === 12 ? mm : 0 })]),
   );
   const chuva = Array.from({ length: 24 * noEra.length + 1 }, (_, i) => ((i - 1) % 24 === 12 ? noEra[(i - 13) / 24] : 0));
   const v = COLUNAS.map((nome) => (nome === 'precipitation' ? chuva : []));
-  return semPluviometroTravado(lista, [{ t0, v }]);
+  return semPluviometroTravado(lista, [{ t0, v }], vizinhos);
 }
 const dias = (n, x) => Array(n).fill(x);
 
@@ -67,4 +67,16 @@ test('temporal é reconhecido sem o pluviômetro', () => {
     dia(() => ({ [COL.umidade]: null })),
     null,
   );
+});
+
+test('mês em que ela mediu bem menos que os vizinhos é pluviômetro entupido', () => {
+  // três meses de 30 dias com 1,5 mm por dia: sem os vizinhos, nada a apontar
+  const naEstacao = dias(120, 1.5);
+  const meses = [...new Set(naEstacao.map((_, i) => mesDe(D0 + i)))].filter((mes, i, lista) => i > 0 && i < lista.length - 1);
+  const [a, b] = meses;
+  assert.deepEqual(cenario(naEstacao, naEstacao).periodos, []);
+  const { periodos, lista } = cenario(naEstacao, naEstacao, { [a]: [150, 8, 110], [b]: [60, 8, 50] });
+  assert.deepEqual(periodos, [[primeiroDia(a), primeiroDia(b) - 1]], 'o mês parecido com o dos vizinhos fica');
+  const apagado = lista.find(([hora]) => hora === inicioDoDia(primeiroDia(a)) + 13);
+  assert.equal(apagado[1][COL.chuva], null);
 });

@@ -2,7 +2,7 @@
 // e, ajustada à estação, completa as horas que ela não mediu.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { COL, ESTACAO, N_COLUNAS } from '../site/js/config.js';
-import { FUSO, diaDe, iso } from '../site/js/tempo.js';
+import { FUSO, diaDe, iso, mesDe, primeiroDia } from '../site/js/tempo.js';
 import { AGORA, aviso, buscarJson, lerJson, semTempo } from './util.mjs';
 
 // prettier-ignore
@@ -109,12 +109,42 @@ const MINIMO_DE_DIAS = 15;
 
 /** Pluviômetro entupido continua transmitindo, só que zero. Dias seguidos com quase nada nele e muita água no ERA5: travou. */
 const TRAVADO = { porDia: 1, noEra: 100 };
+/** Meio entupido, ele ainda marca um pouco: vale o mês em que mediu menos de metade do vizinho mais seco. Só com 30 mm na região. */
+const ENTUPIDO = { parte: 0.5, naRegiao: 30, postos: 3, dias: 25, vao: 2 };
+
+/**
+ * Meses em que a estação mediu chuva de menos perto dos pluviômetros vizinhos. Mês seco entre dois assim também conta.
+ * @param vizinhos { 'AAAA-MM': [média, quantos postos, o mais seco] }
+ * @returns {Array<[number, number]>} períodos, em dias
+ */
+function mesesEntupidos(naEstacao, vizinhos) {
+  const meses = new Map();
+  for (const [dia, mm] of naEstacao) {
+    const M = meses.get(mesDe(dia)) || { mm: 0, dias: 0, fim: dia };
+    meses.set(mesDe(dia), { mm: M.mm + mm, dias: M.dias + 1, fim: Math.max(M.fim, dia) });
+  }
+  const ordem = [...meses.keys()].sort();
+  const ruins = ordem.flatMap((mes, i) => {
+    const [media, postos, menor] = vizinhos[mes] || [];
+    const { mm, dias } = meses.get(mes);
+    const entupido =
+      postos >= ENTUPIDO.postos && dias >= ENTUPIDO.dias && media >= ENTUPIDO.naRegiao && mm < ENTUPIDO.parte * menor;
+    return entupido ? i : [];
+  });
+  const juntos = [];
+  for (const i of ruins) {
+    if (juntos.length && i - juntos.at(-1)[1] <= ENTUPIDO.vao + 1) juntos.at(-1)[1] = i;
+    else juntos.push([i, i]);
+  }
+  return juntos.map(([a, b]) => [primeiroDia(ordem[a]), meses.get(ordem[b]).fim]);
+}
 
 /**
  * Apaga a chuva dos períodos em que o pluviômetro travou, para o ERA5 entrar no lugar. As medições guardadas não mudam.
+ * @param vizinhos chuva de cada mês nos pluviômetros vizinhos
  * @returns {{lista: Array, periodos: Array<[number, number]>}} medições sem essas chuvas, e os períodos, em dias
  */
-export function semPluviometroTravado(lista, eras) {
+export function semPluviometroTravado(lista, eras, vizinhos = {}) {
   const naEstacao = new Map();
   for (const [hora, r] of lista)
     if (r[COL.chuva] != null) naEstacao.set(diaDe(hora - 1), (naEstacao.get(diaDe(hora - 1)) || 0) + r[COL.chuva]);
@@ -124,7 +154,7 @@ export function semPluviometroTravado(lista, eras) {
       if (x) noEra.set(diaDe(t0 + i - 1), (noEra.get(diaDe(t0 + i - 1)) || 0) + x);
     });
 
-  const periodos = [];
+  const periodos = mesesEntupidos(naEstacao, vizinhos);
   let atual = null;
   const fechar = () => {
     if (atual?.era >= TRAVADO.noEra) periodos.push([atual.de, atual.ate]);

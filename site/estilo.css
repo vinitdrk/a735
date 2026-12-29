@@ -177,6 +177,7 @@ input:user-invalid { border-color: var(--laranja); }
 .chaveta i.tracejada { border-top: 2px dashed var(--cor); }
 .chaveta i.barra { width: 12px; border-top-width: 10px; }
 .chaveta i.clara { opacity: .55; }
+.chaveta i.ponto { width: 9px; height: 9px; border: 0; border-radius: 50%; background: var(--cor); }
 .chaveta i.banda { height: 12px; border-top: 0; background: color-mix(in srgb, var(--cor) 16%, transparent); }
 
 .dica { position: fixed; left: 0; top: 0; z-index: 30; max-width: min(270px, calc(100vw - 16px)); padding: 8px 11px; border-radius: 7px; background: var(--tinta); color: var(--fundo); font: 14px/1.4 var(--numeros); pointer-events: none; }
@@ -273,6 +274,9 @@ details summary { padding: 12px 0; font-weight: 500; cursor: pointer; }
 #longa .modulos { margin-top: 20px; }
 .modulo > summary h3 { font-size: 23px; }
 .modulo > .escolha { margin: 0 0 12px; }
+.escolhas { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin-bottom: 12px; }
+.escolhas .escolha { margin: 0; }
+.modulo .rola + p { margin-top: 14px; }
 .modulo h4 { font: 600 19px/1.2 var(--numeros); margin: 20px 0 8px; }
 .eventos { display: grid; gap: 20px; padding: 0; list-style: none; }
 .eventos li { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 0 16px; }

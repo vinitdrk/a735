@@ -1,4 +1,4 @@
-// A seção "Desde 1940" da aba Climatologia: anomalia de cada ano, tendência, décadas, eventos, frentes frias e recordes.
+// A seção "Desde 1940" da aba Climatologia: cada ano, em anomalia ou no valor, tendência, décadas, eventos, frentes frias e recordes.
 import { carregarLonga } from './dados.js';
 import { eixoVertical, marcas } from './curvas.js';
 import { ligarDica } from './dica.js';
@@ -10,7 +10,7 @@ import { MESES } from './tempo.js';
 let longa = null;
 /** Posições em longa.normal, como o robô escreve. */
 const [MAX, MIN, CHUVA] = [0, 1, 2];
-const FONTES = { era5: 'ERA5', a735: 'A735', postos: 'pluviômetros vizinhos' };
+const FONTES = { era5: 'ERA5', a735: 'A735', postos: 'pluviômetros da região' };
 /** Antes disso o ERA5 tem poucas medições daqui. */
 const CONFIAVEL = 1961;
 
@@ -18,14 +18,14 @@ const graus = (x, casas = 1) => `${numero(x, casas)}\u00a0°C`;
 const mm = (x) => `${numero(x, 0)}\u00a0mm`;
 
 /**
- * O que o gráfico mostra. desvio: valor da barra, contra o normal; sem ele, a barra é a contagem do ano.
- * acima e abaixo: cor de cada lado; valor: como escrever o ano inteiro.
+ * O que o gráfico mostra. normal: valor de referência; sem ele, é uma contagem, que não tem anomalia.
+ * acima e abaixo: cor da barra de cada lado do normal; cor: a da linha, quando o gráfico mostra o valor.
  */
 const TERMICA = { tipo: 'temperatura', acima: 'var(--laranja)', abaixo: 'var(--azul)', unidade: '°C' };
 const VARIAVEIS = {
-  med: { nome: 'Temperatura média', ...TERMICA, normal: (n) => (n[MAX] + n[MIN]) / 2 },
-  max: { nome: 'Máxima', ...TERMICA, normal: (n) => n[MAX] },
-  min: { nome: 'Mínima', ...TERMICA, normal: (n) => n[MIN] },
+  med: { nome: 'Temperatura média', curto: 'Média', ...TERMICA, cor: 'var(--suave)', normal: (n) => (n[MAX] + n[MIN]) / 2 },
+  max: { nome: 'Máxima', curto: 'Máxima', ...TERMICA, cor: 'var(--laranja)', normal: (n) => n[MAX] },
+  min: { nome: 'Mínima', curto: 'Mínima', ...TERMICA, cor: 'var(--azul)', normal: (n) => n[MIN] },
   mm: { nome: 'Chuva', tipo: 'chuva', acima: 'var(--azul)', abaixo: 'var(--laranja)', unidade: 'mm', normal: (n) => n[CHUVA] },
   quentes: { nome: 'Dias de 35 °C ou mais', tipo: 'contagem', acima: 'var(--laranja)', oque: 'dias de 35 °C ou mais' },
   frias: { nome: 'Madrugadas de 10 °C ou menos', tipo: 'contagem', acima: 'var(--azul)', oque: 'madrugadas de 10 °C ou menos' },
@@ -42,7 +42,7 @@ export async function abrirLonga() {
     $('lg-l').append(...Object.entries(LISTAS).map(([l, [nome]]) => cria('option', { value: l }, nome)));
     $('lg-ev').append(...EVENTOS.map(evento));
   }
-  $('lg-np').textContent = longa.postos;
+  desenharPostos();
   const { med } = longa.tendencia;
   $('lg-p').textContent =
     `A temperatura média de José Bonifácio subiu ${graus(med.porDecada, 2)} por década nos últimos 40 anos. ` +
@@ -70,14 +70,21 @@ const mediaEntre = (v, a, b) =>
       .map(([, A]) => A[v]),
   );
 
-function frase(v) {
-  const { tipo, oque } = VARIAVEIS[v];
+/** Mostrar o valor do ano em vez do desvio? Contagens são sempre valor. */
+const emValor = () => document.querySelector('#lg-modo input:checked').value === 'valor';
+
+function frase(v, valor) {
+  const { tipo, oque, normal } = VARIAVEIS[v];
   const t = longa.tendencia[v];
   if (tipo === 'temperatura') {
     const [ano, meio, baixo, alto] = t.futuro.at(-1);
+    const n = normal(longa.normal);
     return (
       `Desde ${t.desde}, ${v === 'med' ? 'a média' : v === 'max' ? 'a máxima' : 'a mínima'} sobe ${graus(t.porDecada, 2)} por década, com margem de ${numero(t.erro, 2)}. ` +
-      `Se continuar assim, ${ano} deve ficar em torno de ${graus(meio)} acima do normal de 1991 a 2020, entre ${comSinal(baixo, 1)} e ${comSinal(alto, 1)} em 8 de cada 10 casos.`
+      `Se continuar assim, ${ano} deve ficar em torno de ` +
+      (valor
+        ? `${graus(n + meio)}, entre ${numero(n + baixo, 1)} e ${numero(n + alto, 1)} em 8 de cada 10 casos. O normal de 1991 a 2020 é ${graus(n)}.`
+        : `${graus(meio)} acima do normal de 1991 a 2020, entre ${comSinal(baixo, 1)} e ${comSinal(alto, 1)} em 8 de cada 10 casos.`)
     );
   }
   if (tipo === 'chuva') {
@@ -98,11 +105,20 @@ function desenharAnos() {
   const V = VARIAVEIS[v];
   const { anos } = longa;
   const t = longa.tendencia[v];
-  $('lg-frase').textContent = frase(v);
+  $('lg-modo').hidden = !V.normal;
+  const comoValor = !V.normal || emValor();
+  /** Temperatura em valor vira linha, com as outras duas junto. O resto são barras. */
+  const linhas = comoValor && V.tipo === 'temperatura';
+  $('lg-frase').textContent = frase(v, comoValor);
   const chave = (nome, cor, classe = 'barra') => cria('span', {}, cria('i', { cor, className: classe }), nome);
   $('lg-c').replaceChildren(
-    chave('A735', V.acima),
-    chave(v === 'mm' ? 'pluviômetros vizinhos e ERA5' : 'ERA5', V.acima, 'barra clara'),
+    ...(linhas
+      ? ['max', 'med', 'min'].map((k) => chave(VARIAVEIS[k].curto.toLowerCase(), VARIAVEIS[k].cor, ''))
+      : V.tipo === 'chuva'
+        ? [chave('pluviômetros da região', V.acima)]
+        : [chave('A735', V.acima), chave('ERA5', V.acima, 'barra clara')]),
+    ...(linhas ? [chave('ano medido na A735', V.cor, 'ponto')] : []),
+    ...(comoValor && V.normal ? [chave('normal', 'var(--suave)', 'tracejada')] : []),
     ...(t ? [chave(v === 'mm' ? 'média recente' : 'tendência', 'var(--tinta)', '')] : []),
     ...(t ? [chave('projeção, em que cabem 8 de cada 10 anos', 'var(--tinta)', 'banda')] : []),
   );
@@ -111,17 +127,26 @@ function desenharAnos() {
   const [largura, altura] = [alvo.clientWidth, alvo.clientHeight];
   alvo.replaceChildren();
   alvo.setAttribute('role', 'img');
-  alvo.setAttribute('aria-label', `${V.nome}, ano a ano desde 1940. ${frase(v)} Use as setas para percorrer os valores.`);
+  alvo.setAttribute(
+    'aria-label',
+    `${V.nome}, ano a ano desde 1940. ${frase(v, comoValor)} Use as setas para percorrer os valores.`,
+  );
   if (!largura) return;
 
-  const normal = V.normal?.(longa.normal);
-  /** Altura da barra: desvio do normal ou contagem. A temperatura já vem como desvio. */
-  const barra = (A) => (V.tipo === 'chuva' ? (existe(A?.mm) ? A.mm - normal : null) : (A?.[v] ?? null));
-  const doFuturo = (x) => (V.tipo === 'chuva' ? x - normal : x);
-  const futuro = new Map((t?.futuro || []).map(([ano, ...x]) => [ano, x.map(doFuturo)]));
+  const normalDe = (k) => VARIAVEIS[k].normal?.(longa.normal) ?? 0;
+  const normal = normalDe(v);
+  /** O que falta somar ao dado para ele virar o que o gráfico mostra: a temperatura vem como desvio, e a chuva, como total. */
+  const somar = V.tipo === 'temperatura' ? (comoValor ? normal : 0) : V.tipo === 'chuva' && !comoValor ? -normal : 0;
+  const mostrado = (A, k = v, mais = somar) => (existe(A?.[k]) ? A[k] + mais : null);
+  const futuro = new Map((t?.futuro || []).map(([ano, ...x]) => [ano, x.map((y) => y + somar)]));
   const [de, ate] = [longa.de, Math.max(...Object.keys(anos).map(Number), ...futuro.keys())];
   const n = ate - de + 1;
-  const valores = [0, ...Object.values(anos).map(barra), ...[...futuro.values()].flat()].filter(existe);
+  const outras = linhas ? ['max', 'med', 'min'].filter((k) => k !== v) : [];
+  const valores = [
+    ...(linhas ? [] : [0]),
+    ...[v, ...outras].flatMap((k) => Object.values(anos).map((A) => mostrado(A, k, k === v ? somar : normalDe(k)))),
+    ...[...futuro.values()].flat(),
+  ].filter(existe);
   const y = eixoVertical(alvo, { largura, altura, valores: marcas(Math.min(...valores), Math.max(...valores), 6) });
   const ESQUERDA = 44;
   const passo = (largura - ESQUERDA - 10) / n;
@@ -137,33 +162,74 @@ function desenharAnos() {
     const baixo = lista.map(([ano, [, menor]]) => `${x(ano)},${y(menor)}`).reverse();
     alvo.append(svg('polygon', { points: [...cima, ...baixo].join(' '), fill: 'var(--tinta)', opacity: 0.13 }));
   }
-  const grossura = Math.max(1.5, Math.min(12, passo * 0.72));
-  for (const [ano, A] of Object.entries(anos)) {
-    const valor = barra(A);
-    if (!existe(valor)) continue;
-    const daEstacao = (V.tipo === 'chuva' ? A.fonteChuva : A.fonte) === 'a735';
+  const caminho = (pontos) => pontos.map(([ano, valor], i) => `${i ? 'L' : 'M'}${x(ano)} ${y(valor)}`).join('');
+  if (linhas) {
+    for (const k of [...outras, v]) {
+      const pontos = Object.entries(anos).map(([ano, A]) => [+ano, mostrado(A, k, normalDe(k)), A]);
+      const cor = VARIAVEIS[k].cor;
+      alvo.append(
+        svg('path', {
+          d: caminho(pontos),
+          fill: 'none',
+          stroke: cor,
+          'stroke-width': k === v ? 2 : 1.25,
+          'stroke-linejoin': 'round',
+          opacity: k === v ? 1 : 0.6,
+        }),
+        ...pontos
+          .filter(([, , A]) => k === v && A.fonte === 'a735')
+          .map(([ano, valor, A]) =>
+            svg('circle', {
+              cx: x(ano),
+              cy: y(valor),
+              r: 3.5,
+              fill: A.parcial ? 'var(--fundo)' : cor,
+              stroke: A.parcial ? cor : 'var(--fundo)',
+              'stroke-width': 1.25,
+            }),
+          ),
+      );
+    }
+  } else {
+    const grossura = Math.max(1.5, Math.min(12, passo * 0.72));
+    for (const [ano, A] of Object.entries(anos)) {
+      const valor = mostrado(A);
+      if (!existe(valor)) continue;
+      const cheia = V.tipo === 'chuva' ? A.fonteChuva === 'postos' : A.fonte === 'a735';
+      alvo.append(
+        svg('rect', {
+          x: x(+ano) - grossura / 2,
+          y: Math.min(y(0), y(valor)),
+          width: grossura,
+          height: Math.max(0.75, Math.abs(y(valor) - y(0))),
+          fill: valor >= 0 ? V.acima : V.abaixo,
+          opacity: A.parcial ? 0.35 : cheia ? 1 : 0.55,
+        }),
+      );
+    }
+  }
+  if (comoValor && V.normal)
     alvo.append(
-      svg('rect', {
-        x: x(+ano) - grossura / 2,
-        y: Math.min(y(0), y(valor)),
-        width: grossura,
-        height: Math.max(0.75, Math.abs(y(valor) - y(0))),
-        fill: valor >= 0 ? V.acima : V.abaixo,
-        opacity: A.parcial ? 0.35 : daEstacao ? 1 : 0.55,
+      svg('line', {
+        x1: ESQUERDA,
+        x2: largura - 10,
+        y1: y(normal),
+        y2: y(normal),
+        stroke: 'var(--suave)',
+        'stroke-width': 1.5,
+        'stroke-dasharray': '5 5',
       }),
     );
-  }
   if (t) {
     const reta = t.linha
       ? [
-          [t.desde, t.linha[0]],
-          [t.ate, t.linha[1]],
+          [t.desde, t.linha[0] + somar],
+          [t.ate, t.linha[1] + somar],
         ]
       : [
-          [t.media.desde, t.media.valor - normal],
-          [t.ate, t.media.valor - normal],
+          [t.media.desde, t.media.valor + somar],
+          [t.ate, t.media.valor + somar],
         ];
-    const caminho = (pontos) => pontos.map(([ano, valor], i) => `${i ? 'L' : 'M'}${x(ano)} ${y(valor)}`).join('');
     const traco = { fill: 'none', stroke: 'var(--tinta)', 'stroke-width': 2.25 };
     alvo.append(
       svg('path', { d: caminho(reta), ...traco }),
@@ -178,7 +244,12 @@ function desenharAnos() {
   marca.setAttribute('visibility', 'hidden');
   alvo.prepend(marca);
 
-  const escrever = (valor) => (V.tipo === 'temperatura' ? `${comSinal(valor, 1)}\u00a0°C` : `${comSinal(valor, 0)}\u00a0mm`);
+  const escrever = (valor) =>
+    comoValor
+      ? V.tipo === 'chuva'
+        ? mm(valor)
+        : graus(valor)
+      : `${comSinal(valor, V.tipo === 'chuva' ? 0 : 1)}\u00a0${V.unidade}`;
   ligarDica(alvo, {
     n,
     indiceEm: (px) => Math.floor((px - ESQUERDA) / passo),
@@ -190,26 +261,33 @@ function desenharAnos() {
     conteudo: (i) => {
       const ano = de + i;
       const A = anos[ano];
-      const valor = barra(A);
-      const linhas = [];
+      const valor = mostrado(A);
+      const itens = [];
       if (existe(valor)) {
         const cor = valor >= 0 ? V.acima : V.abaixo;
-        if (V.tipo === 'contagem') linhas.push([V.nome, numero(valor, 0), cor]);
-        else {
-          linhas.push(['Desvio', escrever(valor), cor]);
-          if (V.tipo === 'chuva') linhas.push(['No ano', mm(A.mm)]);
-          else if (!A.parcial) linhas.push(['No ano', graus(normal + valor)]);
+        if (V.tipo === 'contagem') itens.push([V.nome, numero(valor, 0), cor]);
+        else if (linhas) {
+          for (const k of ['max', 'med', 'min'])
+            itens.push([VARIAVEIS[k].curto, graus(mostrado(A, k, normalDe(k))), VARIAVEIS[k].cor]);
+          itens.push([v === 'med' ? 'Desvio da média' : `Desvio da ${V.curto.toLowerCase()}`, `${comSinal(A[v], 1)}\u00a0°C`]);
+        } else if (comoValor) {
+          itens.push(['Chuva no ano', mm(valor), cor]);
+          itens.push(['Desvio', `${comSinal(valor - normal, 0)}\u00a0mm`]);
+        } else {
+          itens.push(['Desvio', escrever(valor), cor]);
+          if (V.tipo === 'chuva') itens.push(['No ano', mm(A.mm)]);
+          else if (!A.parcial) itens.push(['No ano', graus(normal + valor)]);
         }
-        const [fonte, doEra] = V.tipo === 'chuva' ? [A.fonteChuva, A.doEraChuva] : [A.fonte, A.doEra];
-        linhas.push(['Fonte', fonte === 'a735' && doEra ? `A735, com ${doEra} dias do ERA5` : FONTES[fonte]]);
-        if (A.parcial) linhas.push(['Até agora', `${A.parcial} meses`]);
+        if (V.tipo === 'chuva') itens.push(['Fonte', A.pluviometros ? `média de ${A.pluviometros} pluviômetros` : FONTES.era5]);
+        else itens.push(['Fonte', A.fonte === 'a735' && A.doEra ? `A735, com ${A.doEra} dias do ERA5` : FONTES[A.fonte]]);
+        if (A.parcial) itens.push(['Até agora', `${A.parcial} meses`]);
       }
       const f = futuro.get(ano);
       if (f) {
-        linhas.push(['Projeção', escrever(f[0])]);
-        linhas.push(['8 de cada 10', `${escrever(f[1])} a ${escrever(f[2])}`]);
+        itens.push(['Projeção', escrever(f[0])]);
+        itens.push(['8 de cada 10', `${escrever(f[1])} a ${escrever(f[2])}`]);
       }
-      return linhas.length ? { titulo: String(ano), linhas } : null;
+      return itens.length ? { titulo: String(ano), linhas: itens } : null;
     },
   });
 }
@@ -246,6 +324,17 @@ function desenharDecadas() {
         ...['quentes', 'frias', 'calor', 'frio', 'frentes'].map((v) => numero(de(lista, v), 0)),
       ],
     })),
+  );
+}
+
+/* ---------- pluviômetros ---------- */
+function desenharPostos() {
+  $('lg-np').textContent = longa.postos.length;
+  const ultimo = (ate) => `${MESES[ate.slice(5) - 1].slice(0, 3)}/${ate.slice(0, 4)}`;
+  preencherTabela(
+    $('lg-pt'),
+    ['Pluviômetro', 'km', 'Desde', 'Até'],
+    longa.postos.map(([nome, km, de, ate]) => ({ celulas: [nome, numero(km, 0), String(de), ultimo(ate)] })),
   );
 }
 
@@ -386,5 +475,5 @@ function desenharLista() {
   );
 }
 
-$('lg-v').onchange = desenharAnos;
+$('lg-v').onchange = $('lg-modo').onchange = desenharAnos;
 $('lg-l').onchange = desenharLista;

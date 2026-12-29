@@ -48,7 +48,7 @@ svg .s { fill: var(--suave); }
 
 <h1>A735: como o site funciona</h1>
 <p class="lide">Documentação do site que confere modelos de previsão do tempo contra a estação do INMET em José Bonifácio (SP) e publica uma previsão própria.</p>
-<p>Site: <a href="https://vinitdrk.github.io/a735/">vinitdrk.github.io/a735</a>. Código e dados: <a href="https://github.com/vinitdrk/a735">github.com/vinitdrk/a735</a>. Texto da versão 3.1, de 29 de dezembro de 2026. Os números de acerto são dessa data e mudam com o tempo; os atuais estão no site.</p>
+<p>Site: <a href="https://vinitdrk.github.io/a735/">vinitdrk.github.io/a735</a>. Código e dados: <a href="https://github.com/vinitdrk/a735">github.com/vinitdrk/a735</a>. Texto da versão 3.2, de 29 de dezembro de 2026. Os números de acerto são dessa data e mudam com o tempo; os atuais estão no site.</p>
 
 <ol class="sumario">
 <li><a href="#s1">1. O que o site responde</a></li>
@@ -71,7 +71,7 @@ svg .s { fill: var(--suave); }
 <tbody>
 <tr><th>Validação</th><td>Qual modelo mais acerta aqui?</td><td>Ranking por variável, período e dias de antecedência, com curvas, erro por hora e por situação do tempo.</td></tr>
 <tr><th>Previsão</th><td>Como vai ser a semana?</td><td>Máxima, mínima e chance de chuva de 8 dias, com margem de erro, alertas e o que cada modelo prevê.</td></tr>
-<tr><th>Climatologia</th><td>Isto é normal?</td><td>Médias de cada mês, extremos da estação e a série desde 1940: anomalia de cada ano, tendência, eventos históricos, frentes frias e recordes.</td></tr>
+<tr><th>Climatologia</th><td>Isto é normal?</td><td>Médias de cada mês, extremos da estação e a série desde 1940: cada ano em anomalia ou no valor, tendência, eventos históricos, frentes frias e recordes.</td></tr>
 </tbody>
 </table>
 <p>As partes de cada aba abrem e fecham com um clique, e o navegador lembra como ficaram. Os ajustes da Validação ficam no endereço da página, então um link abre sempre a mesma comparação. O site também abre sem internet, com os últimos dados baixados.</p>
@@ -85,7 +85,7 @@ svg .s { fill: var(--suave); }
 <p>Defeitos conhecidos:</p>
 <ul>
 <li><b>Pluviômetro sem dados</b> desde o começo de 2026. A chuva do ano vem do ERA5.</li>
-<li><b>Pluviômetro travado em zero</b> de outubro de 2009 a outubro de 2010 e em dezembro de 2010 e janeiro de 2011. Esses períodos são trocados pelo ERA5. De março a maio de 2022 há outro trecho suspeito, que fica fora da lista de estiagens.</li>
+<li><b>Pluviômetro travado em zero</b> de outubro de 2009 a outubro de 2010 e em dezembro de 2010 e janeiro de 2011. De maio a setembro de 2009, em junho de 2011 e de março a setembro de 2022 ele esteve meio entupido: marcou menos da metade do vizinho mais seco. Em setembro de 2022 foram 3 mm, contra 126 na média da região. Esses períodos são trocados pelo ERA5.</li>
 <li><b>Umidade baixa demais</b> por longos períodos entre 2009 e 2014. Em 2013, o mínimo do dia ficou uns 25 pontos abaixo do esperado. A lista de ar mais seco ignora esses dias.</li>
 </ul>
 <h3>Previsões</h3>
@@ -208,7 +208,7 @@ svg .s { fill: var(--suave); }
 
 <h2 id="s8">8. Climatologia desde 1940</h2>
 <h3>Os anos da estação</h3>
-<p>O normal de cada mês é a média de todos os meses completos desde 2007, com 25 dias ou mais, e não os 30 anos que a Organização Meteorológica Mundial recomenda. A fonte "ERA5, 1991 a 2020" mostra a média de 30 anos no mesmo ponto.</p>
+<p>O normal de cada mês é a média de todos os meses completos desde 2007, com 25 dias ou mais, e não os 30 anos que a Organização Meteorológica Mundial recomenda. A fonte "ERA5, 1991 a 2020" mostra a média de 30 anos no mesmo ponto. Por isso o desvio de um ano muda com a fonte escolhida, mesmo sem mudar nenhuma medição: muda o normal com que ele é comparado. Até 0,2 °C de diferença, o site diz que o ano ficou perto do normal.</p>
 <p>A lista <b>Extremos da A735, desde 2007</b> traz os 10 maiores de cada tipo. As que aceitam ERA5 dizem quantos dias vieram dele:</p>
 <table class="quebra">
 <thead><tr><th>Lista</th><th>Critério</th><th>Usa ERA5?</th></tr></thead>
@@ -227,9 +227,8 @@ svg .s { fill: var(--suave); }
 <table class="quebra">
 <thead><tr><th>Período</th><th>Temperatura</th><th>Chuva</th></tr></thead>
 <tbody>
-<tr><th>1940 a 1997</th><td>ERA5 de 25 km, ajustado à A735</td><td>Média de até 24 pluviômetros a menos de 45 km</td></tr>
-<tr><th>1998 a agosto de 2007</th><td>ERA5 de 25 km, ajustado à A735</td><td>ERA5</td></tr>
-<tr><th>Setembro de 2007 em diante</th><td>A735, com o ERA5 nos buracos</td><td>A735, com o ERA5 nos buracos</td></tr>
+<tr><th>1940 a agosto de 2007</th><td>ERA5 de 25 km, ajustado à A735</td><td>Média dos pluviômetros a menos de 45 km</td></tr>
+<tr><th>Setembro de 2007 em diante</th><td>A735, com o ERA5 nos buracos</td><td>A mesma média, com a A735 como mais um pluviômetro quando ela mediu</td></tr>
 </tbody>
 </table>
 <p>O ajuste leva cada valor do ERA5 à mesma posição na distribuição da estação, mês a mês, com os dias de 2007 a 2019 que têm os dois. O ERA5 de 9 km foi descartado para os anos antigos: entre 1950 e 1978 ele dá saltos de 1 °C ou mais contra o de 25 km e contra as estações da região.</p>
@@ -241,12 +240,12 @@ svg .s { fill: var(--suave); }
 <h3>Dá para confiar?</h3>
 <ul>
 <li><b>Temperatura:</b> contra 16 estações a até 310 km daqui, no arquivo mensal da NOAA, a série tem correlação de 0,95 no ano a ano desde 1961 e a mesma tendência: 0,31 °C por década, contra 0,32 das estações. Antes de 1961 há poucos termômetros por perto. A média de cada década combina com eles, mas o valor de um ano sozinho é incerto.</li>
-<li><b>Chuva:</b> o ERA5 não serve para antes de 1960. Nos anos 1940 ele dá 48% mais água que os pluviômetros, e os anos nem sobem e descem juntos. Usá-lo mostraria uma seca de longo prazo que não houve.</li>
+<li><b>Chuva:</b> o ERA5 não serve para antes de 1960. Nos anos 1940 ele dá 48% mais água que os pluviômetros, e os anos nem sobem e descem juntos. Usá-lo mostraria uma seca de longo prazo que não houve. A série usa 24 pluviômetros do antigo DAEE, hoje SP Águas. Seis fecharam até 1979, dez pararam em 2000 e oito seguiram: os dados deles vão até 2024 ou 2025, menos em Nipoã e Turiúba, que têm leituras até novembro de 2026. Um deles sozinho acompanha a média dos outros com correlação de 0,9 mês a mês, e o ERA5 mede 8% a menos que eles desde 2007.</li>
 <li><b>Recordes:</b> valor com ≈ é estimativa do ERA5. Nas madrugadas mais frias, pode errar 2 °C ou mais. A mais fria, 18 de julho de 1975, é a da Geada Negra, o que mostra que ao menos a ordem está certa.</li>
 </ul>
 <h3>Tendência e projeção</h3>
 <p>Na temperatura, a projeção estica a reta dos últimos 40 anos. Refeita como se fosse cada ano de 1991 a 2020, ela errou a média dos 10 anos seguintes por 0,13 °C. Repetir a média dos últimos 15 anos erraria 0,44 °C, e a dos últimos 30, 0,67 °C. A projeção supõe que o ritmo continue, e um ano isolado pode fugir bastante dela.</p>
-<p>Na chuva não há tendência clara desde 1940: 6 mm a menos por década, com margem de 23. Os últimos 15 anos foram secos, mas esticar essa queda errou mais, no passado, do que repetir a média recente. É a média que o site projeta.</p>
+<p>Na chuva não há tendência clara desde 1940: 4 mm a mais por década, com margem de 20. Os últimos 15 anos ficaram 6% abaixo do normal, mas esticar essa queda errou mais, no passado, do que repetir a média recente: 112 mm contra 74 na média dos 10 anos seguintes. É a média que o site projeta.</p>
 <h3>Frentes frias</h3>
 <p>Conta como frente o dia em que o vento médio vira de norte para sul e, até o dia seguinte, a temperatura média cai 1 °C ou mais e a pressão sobe 1 hPa ou mais. É o tipo de critério usado em estudos com reanálise. Dá 16 frentes por ano, com 1, 4, 6 e 5 no verão, outono, inverno e primavera. No sul de Minas, um estudo com cartas sinóticas achou 17: 1, 4, 7 e 5. O número não mudou de forma clara desde 1960.</p>
 
@@ -277,7 +276,7 @@ svg .s { fill: var(--suave); }
 <tr><td><code>dados/dias</code></td><td>Previsões guardadas, um arquivo por dia</td></tr>
 <tr><td><code>dados/obs</code></td><td>Medições da estação, um arquivo por ano</td></tr>
 <tr><td><code>dados/era5</code></td><td>ERA5 no ponto da estação</td></tr>
-<tr><td><code>dados/longa</code></td><td>ERA5 por dia de 1940 a 2019 e pluviômetros de 1940 a 1997. Não mudam mais</td></tr>
+<tr><td><code>dados/longa</code></td><td>ERA5 por dia de 1940 a 2019 e pluviômetros da região de 1940 a 2026. O robô não atualiza</td></tr>
 <tr><td><code>dados/alertas.json</code></td><td>Os alertas publicados em cada dia</td></tr>
 <tr><td><code>dados/emitidas.json</code></td><td>O que o site publicou como previsão, para conferir depois</td></tr>
 <tr><td><code>robo</code></td><td>Coleta e contas, em Node.js, sem bibliotecas externas</td></tr>
@@ -315,7 +314,7 @@ svg .s { fill: var(--suave); }
 <li>Previsões arquivadas e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api">Open-Meteo</a> (CC BY 4.0).</li>
 <li>Onda de calor: Huth, Kyselý e Pokorná (2000), usada também por Meehl e Tebaldi (2004). Resumo em <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5584545/table/T1">PMC5584545, tabela 1</a>.</li>
 <li>ERA5 desde 1940: <a href="https://www.ecmwf.int/node/28725">ECMWF, 2023</a>, e a <a href="https://repository.library.noaa.gov/view/noaa/68132">avaliação da extensão até 1940</a>.</li>
-<li>Pluviômetros de 1940 a 1997 e termômetros da região: GHCN-Daily e GHCN-Monthly, da NOAA (domínio público).</li>
+<li>Pluviômetros de 1940 a 1997 e termômetros da região: GHCN-Daily e GHCN-Monthly, da NOAA (domínio público). Pluviômetros de 1998 em diante: Banco de Dados Hidrológicos da SP Águas.</li>
 <li>Frentes frias: critério de <a href="https://sbgf.org.br/revista/index.php/rbgf/article/download/1517/660">Rodrigues e outros, 2004</a>; contagem no sul de Minas, <a href="https://ojs.ufgd.edu.br/rbclima/article/download/16664/10006/63158">Revista Brasileira de Climatologia</a>.</li>
 <li>Projeção pela tendência e pela média recente: <a href="https://efis.psc.mo.gov/Document/Display/165163">Livezey e outros, 2007</a>.</li>
 <li>Eventos históricos: a fonte de cada um está no site, ao lado do texto.</li>

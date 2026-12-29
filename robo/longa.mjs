@@ -1,6 +1,7 @@
 // A série longa da aba Climatologia, de 1940 até hoje.
-// Temperatura: ERA5 ajustado à estação até ela existir e, depois, a A735. Chuva: pluviômetros vizinhos até 1997, porque o ERA5
-// erra demais a chuva daqui antes de 1960 (1945 sai com 2,4 vezes o que caiu); ERA5 de 1998 a 2007 e, depois, a A735.
+// Temperatura: ERA5 ajustado à estação até ela existir e, depois, a A735. Chuva: a média dos pluviômetros da região, com a A735 entre
+// eles quando ela mediu. O ERA5 erra demais a chuva daqui antes de 1960 (1945 sai com 2,4 vezes o que caiu) e só entra se faltar tudo.
+// Os postos são do DAEE, hoje SP Águas: até 1997 pelo arquivo da NOAA e, daí em diante, pelo Banco de Dados Hidrológicos.
 // O ERA5 antigo não muda mais: fica guardado por dia em dados/longa/, do modelo de 25 km. O de 9 km dá saltos entre 1950 e 1978.
 import { existe, media } from '../site/js/numeros.js';
 import { deIso, diaDe, iso, mesDe, partes, primeiroDia } from '../site/js/tempo.js';
@@ -13,6 +14,8 @@ const QUANTOS = 10;
 /** Normal de referência, a da Organização Meteorológica Mundial. */
 const NORMAL = [1991, 2020];
 const QUENTE = 35;
+/** Até tantos dias do ERA5 no mês, a chuva ainda conta como medida na A735. */
+const SEM_CHUVA = 3;
 const FRIA = 10;
 
 const umaCasa = (x) => (existe(x) ? +x.toFixed(1) : null);
@@ -171,7 +174,8 @@ function tendencia(serie, porReta) {
 export async function serieLonga({ lista, extras, eras, completa, hoje }) {
   const antigo = await lerJson(`${PASTA}/era5-1940-2019.json`, null);
   const postos = await lerJson(`${PASTA}/pluviometros-1940-1997.json`, null);
-  if (!antigo || !postos || !completa || !eras?.length) return null;
+  const recentes = await lerJson(`${PASTA}/pluviometros-1998-2026.json`, null);
+  if (!antigo || !postos || !recentes || !completa || !eras?.length) return null;
   const primeiro = deIso(antigo.desde);
   const [eMax, eMin, eMed, eMm, eP, eV] = antigo.v;
   const daEstacao = primeiroDia(Object.keys(completa.meses)[0]); // primeiro mês da A735 completada
@@ -203,7 +207,14 @@ export async function serieLonga({ lista, extras, eras, completa, hoje }) {
     return guardada.get(d);
   };
 
-  // 2. meses: [máxima média, mínima média, chuva, fonte da chuva, dias do ERA5 na temperatura, dias do ERA5 na chuva]
+  /** Chuva do mês na média dos pluviômetros: [mm, quantos]. A medida da própria A735 entra como mais um. */
+  const daRegiao = (mes, daA735) => {
+    const [mm, n] = postos.meses[mes] ?? recentes.meses[mes] ?? [0, 0];
+    if (!existe(daA735)) return n ? [mm, n] : null;
+    return [(mm * n + daA735) / (n + 1), n + 1];
+  };
+
+  // 2. meses: [máxima média, mínima média, chuva, fonte da chuva, dias do ERA5 na temperatura, quantos pluviômetros]
   const meses = {};
   const mesAtual = mesDe(hoje);
   for (let d = primeiro; d < daEstacao; d++) {
@@ -215,11 +226,14 @@ export async function serieLonga({ lista, extras, eras, completa, hoje }) {
     M.n++;
   }
   for (const [mes, M] of Object.entries(meses)) {
-    const dosPostos = postos.meses[mes]?.[0];
-    meses[mes] = [M.max / M.n, M.min / M.n, dosPostos ?? M.mm, existe(dosPostos) ? 'postos' : 'era5', M.n, M.n];
+    const [mm, quantos] = daRegiao(mes) ?? [M.mm, 0];
+    meses[mes] = [M.max / M.n, M.min / M.n, mm, quantos ? 'postos' : 'era5', M.n, quantos];
   }
-  for (const [mes, [max, min, mm, dias, era, eraChuva]] of Object.entries(completa.meses))
-    if (mes < mesAtual && dias >= 25) meses[mes] = [max, min, mm, eraChuva > dias / 2 ? 'era5' : 'a735', era, eraChuva];
+  for (const [mes, [max, min, daA735, dias, era, eraChuva]] of Object.entries(completa.meses)) {
+    if (mes >= mesAtual || dias < 25) continue;
+    const [mm, quantos] = daRegiao(mes, eraChuva <= SEM_CHUVA ? daA735 : null) ?? [daA735, 0];
+    meses[mes] = [max, min, mm, quantos ? 'postos' : 'era5', era, quantos];
+  }
 
   // 3. anos: a média dos desvios de cada mês, para um ano pela metade ainda poder ser comparado
   const anoDe = (mes) => +mes.slice(0, 4);
@@ -257,16 +271,17 @@ export async function serieLonga({ lista, extras, eras, completa, hoje }) {
     if (!existe(max)) continue;
     const comChuva = doAno.every((M) => existe(M?.[2]));
     // o ano é de quem mediu a maior parte dele: de 2020 a 2024 a estação ficou meses sem transmitir
-    const doEra = (k) => doAno.reduce((s, M) => s + (M?.[k] ?? 0), 0);
-    const maioria = (k) => (doEra(k) > (365 * doAno.filter(Boolean).length) / 24 ? 'era5' : 'a735');
+    const doEra = doAno.reduce((s, M) => s + (M?.[4] ?? 0), 0);
+    const comPostos = doAno.filter((M) => M?.[5]);
     anos[ano] = {
       max: duasCasas(max),
       min: duasCasas(min),
       med: duasCasas((max + min) / 2),
       mm: comChuva ? Math.round(doAno.reduce((s, M) => s + M[2], 0)) : null,
-      fonte: maioria(4),
-      fonteChuva: doAno.some((M) => M?.[3] === 'postos') ? 'postos' : maioria(5),
-      ...(ano >= partes(daEstacao).ano && { doEra: doEra(4), doEraChuva: doEra(5) }),
+      fonte: doEra > (365 * doAno.filter(Boolean).length) / 24 ? 'era5' : 'a735',
+      fonteChuva: comPostos.length > 6 ? 'postos' : 'era5',
+      pluviometros: comPostos.length ? Math.round(media(comPostos.map((M) => M[5]))) : 0,
+      ...(ano >= partes(daEstacao).ano && { doEra }),
       ...conta[ano],
       ...(!inteiro && { parcial: doAno.filter(Boolean).length }),
     };
@@ -285,7 +300,7 @@ export async function serieLonga({ lista, extras, eras, completa, hoje }) {
       mm: tendencia(serie('mm'), false),
     },
     frentes: frentesPorMes(frentesDe),
-    postos: postos.postos.length,
+    postos: recentes.postos.map(([, nome, km, de, ate]) => [nome, km, de, ate]),
     listas: listas({ temperatura, normalDe, primeiro, ultimo, calor, frio, frentesDe, meses, inteiros, postos }),
   };
 }

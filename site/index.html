@@ -253,8 +253,14 @@
       <p id="lg-p" class="suave"></p>
       <div class="modulos">
       <details class="modulo" id="mo-anos" open>
-        <summary><h3>Anomalia de cada ano e tendência</h3></summary>
-        <label class="escolha">Mostrar <select id="lg-v"></select></label>
+        <summary><h3>Ano a ano e tendência</h3></summary>
+        <div class="escolhas">
+          <label class="escolha">Mostrar <select id="lg-v"></select></label>
+          <div class="opcoes" id="lg-modo" role="radiogroup" aria-label="Anomalia ou valor">
+            <label><input type="radio" name="lg-modo" value="anomalia" checked><span>Anomalia</span></label>
+            <label><input type="radio" name="lg-modo" value="valor"><span>Valor</span></label>
+          </div>
+        </div>
         <p id="lg-frase"></p>
         <div class="chaveta" id="lg-c"></div>
         <svg id="lg-anos" class="grafico alto"></svg>
@@ -284,7 +290,8 @@
       <details class="modulo" id="mo-fontes">
         <summary><h3>De onde vêm os dados</h3></summary>
         <p class="suave">Temperatura: ERA5 até agosto de 2007, ajustado para ter a mesma distribuição da A735, e a própria estação daí em diante, com o ERA5 quando ela não transmitiu. Conferido com termômetros da região, ele acompanha bem o ano a ano desde 1961 e a média de cada década desde 1940.</p>
-        <p class="suave">Chuva: a média de até <span id="lg-np"></span> pluviômetros a menos de 45 km, de 1940 a 1997; o ERA5, de 1998 a agosto de 2007; e a A735 daí em diante, com o ERA5 nos buracos. O ERA5 não serve para a chuva antes de 1960: em 1945 ele dá mais que o dobro do que os pluviômetros mediram.</p>
+        <p class="suave">Chuva: a média dos pluviômetros a menos de 45 km, <span id="lg-np"></span> ao longo do tempo, com a A735 entre eles quando ela mediu. São do antigo DAEE, hoje <a href="https://ph.spaguas.sp.gov.br/Pluviometricos" target="_blank" rel="noopener">SP Águas</a>. A tabela diz a distância até a A735 e até quando há dados, na consulta de 29/12/2026. O ERA5 não serve para a chuva antes de 1960: em 1945 ele dá mais que o dobro do que os pluviômetros mediram.</p>
+        <div class="rola"><table id="lg-pt"><thead></thead><tbody></tbody></table></div>
         <p class="suave">Valor com ≈ é estimativa do ERA5. Nas madrugadas mais frias ele pode errar 2 °C ou mais.</p>
       </details>
       </div>
@@ -296,7 +303,7 @@
 
 <footer>
   <div class="largura">
-    <p>Medições: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">INMET, estação automática A735</a>, pela <a href="https://registry.opendata.aws/wis2-global-cache/" target="_blank" rel="noopener">rede WIS2 da OMM</a>. Previsões e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). <a href="documentacao.pdf" target="_blank" rel="noopener">Documentação (PDF)</a>. Versão 3.1<span id="rodape-gh" hidden>, com o <a href="https://github.com/" target="_blank" rel="noopener">código no GitHub</a></span>.</p>
+    <p>Medições: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">INMET, estação automática A735</a>, pela <a href="https://registry.opendata.aws/wis2-global-cache/" target="_blank" rel="noopener">rede WIS2 da OMM</a>. Previsões e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). <a href="documentacao.pdf" target="_blank" rel="noopener">Documentação (PDF)</a>. Versão 3.2<span id="rodape-gh" hidden>, com o <a href="https://github.com/" target="_blank" rel="noopener">código no GitHub</a></span>.</p>
   </div>
 </footer>
 

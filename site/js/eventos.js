@@ -25,9 +25,9 @@ export const EVENTOS = [
     'https://www.climatempo.com.br/noticia/2021/10/01/norte-de-sp-volta-registrar-grande-tempestade-de-areia-2174',
   ],
   [
-    '2020 a 2022',
+    '2019 a 2021',
     'Três anos secos seguidos',
-    'Choveu 877, 740 e 706 mm, contra um normal de 1.264, com o ERA5 no lugar da A735 em quase todo 2020 e 2021. São três dos quatro anos mais secos da série. Em 2021, a Agência Nacional de Águas declarou escassez na bacia do Paraná.',
+    'Os pluviômetros da região somaram 1.024, 1.011 e 875 mm, contra um normal de 1.276. O ano de 2021 foi o segundo mais seco da série, atrás só de 1963, e a Agência Nacional de Águas declarou escassez na bacia do Paraná.',
     'Climatempo',
     'https://www.climatempo.com.br/noticia/2021/06/04/escassez-de-agua-na-bacia-do-rio-parana-e-critica-diz-ana-0184',
   ],
@@ -41,7 +41,7 @@ export const EVENTOS = [
   [
     'Out 2014',
     'Calor e seca',
-    'A A735 mediu 40,7 °C no dia 17, no mesmo dia do recorde da cidade de São Paulo. No ano, choveu 880 mm.',
+    'A A735 mediu 40,7 °C no dia 17, no mesmo dia do recorde da cidade de São Paulo. No ano, os pluviômetros da região somaram 1.012 mm, 21% abaixo do normal.',
     'INMET',
     'https://portal.inmet.gov.br/noticias/calor-quebra-recorde-de-temperaturas-nos-estados-de-mato-grosso-do-sul-e-s%C3%A3o-paulo',
   ],

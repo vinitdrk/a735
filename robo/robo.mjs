@@ -78,7 +78,7 @@ let era5 = null;
 let normal = null;
 try {
   eras = await atualizarEra();
-  ({ lista } = semPluviometroTravado(lista, eras));
+  ({ lista } = semPluviometroTravado(lista, eras, (await lerJson('dados/longa/pluviometros-1998-2026.json', null))?.meses));
   era5 = completar(lista, eras, INICIO);
   normal = await normalEra();
 } catch (e) {
