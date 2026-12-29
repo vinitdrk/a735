@@ -1,7 +1,7 @@
 // Notificações de alerta no navegador, sem servidor: quem confere se há alerta novo é o próprio navegador, no sw.js.
 // - Com o site aberto numa aba, mesmo escondida, a cada 10 minutos.
 // - Instalado como aplicativo no Chrome ou no Edge, também fechado: o navegador acorda o sw.js umas duas vezes por dia.
-// Para receber na hora com tudo fechado, o robô publica os alertas num canal do ntfy.sh (robo/notificar.mjs).
+// Para receber com tudo fechado, o robô publica os alertas num canal do ntfy.sh (robo/notificar.mjs).
 import { NOMES } from './avisos.js';
 import { instalar, podeInstalar } from './instalar.js';
 import { $ } from './pagina.js';
