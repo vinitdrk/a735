@@ -2,6 +2,7 @@
 import { carregarClimatologia } from './dados.js';
 import { desenharCurvas, eixoVertical, marcas } from './curvas.js';
 import { ligarDica } from './dica.js';
+import { abrirLonga, desenharLonga } from './longa.js';
 import { comSinal, existe, media, numero, plural } from './numeros.js';
 import { $, cria, preencherTabela, svg } from './pagina.js';
 import { comUnidade } from './resposta.js';
@@ -27,6 +28,7 @@ export async function abrir() {
   $('cl-corpo').hidden = false;
   desenharEpisodios();
   mostrarAnos();
+  await abrirLonga();
 }
 
 function mostrarAnos() {
@@ -53,6 +55,7 @@ export function desenhar() {
   desenharTemperatura(vista);
   desenharChuva(vista);
   desenharTabela(vista);
+  desenharLonga();
 }
 
 function escreverTexto({ fonte, ano, normal, doAno, completo }) {
@@ -201,7 +204,16 @@ const DO_ERA = ['Dias do ERA5', (e) => (e.doEra ? String(e.doEra) : '–')];
 const HORA = ['Hora', (e) => `${e.hora}h`];
 const doValor = (titulo, casas = 1) => [titulo, (e) => ({ texto: numero(e.valor, casas), classe: 'forte' })];
 const doDesvio = (titulo) => [titulo, (e) => comSinal(e.desvio, 1)];
-const onda = (extremo) => [PERIODO, DURACAO, doValor(extremo), ['Em', (e) => semAno(e.quando)], doDesvio('Desvio médio'), DO_ERA];
+/** O que vem do ERA5 é estimativa: sem casa decimal e com ≈. */
+const picoDaOnda = (e) => ({ texto: e.estimado ? `≈ ${numero(e.valor, 0)}` : numero(e.valor, 1), classe: 'forte' });
+const onda = (extremo) => [
+  PERIODO,
+  DURACAO,
+  [extremo, picoDaOnda],
+  ['Em', (e) => semAno(e.quando)],
+  doDesvio('Desvio médio'),
+  DO_ERA,
+];
 
 /** nome, nota e colunas [título, episódio → texto] de cada lista */
 const LISTAS = {
@@ -236,7 +248,7 @@ const LISTAS = {
 function desenharEpisodios() {
   const { episodios } = clima;
   const tipos = Object.keys(LISTAS).filter((t) => episodios?.[t]?.length);
-  $('cl-et').closest('section').hidden = !tipos.length;
+  $('mo-extremos').hidden = !tipos.length;
   if (!tipos.length) return;
   const seletor = $('cl-ep');
   const antes = seletor.value;

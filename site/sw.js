@@ -39,3 +39,96 @@ async function daRede(ev) {
   const demora = new Promise((resolver) => setTimeout(() => resolver(copia), PACIENCIA));
   return Promise.race([rede.catch(() => copia), demora]);
 }
+
+/* ---------- notificações de alerta ---------- */
+/** Os mesmos de js/notificacoes.js. Estado: { nivel, vistos: { tipo: { ate, nivel } } } */
+const NOTIFICACOES = 'a735-notificacoes';
+const ESTADO = 'estado.json';
+const TAREFA = 'alertas';
+/** Alerta mais distante que isso ainda pode mudar bastante. O robô usa o mesmo número. */
+const ATE_DIAS_ANTES = 3;
+
+const lerEstado = async () => (await (await caches.open(NOTIFICACOES)).match(ESTADO))?.json() ?? null;
+const gravarEstado = async (x) => (await caches.open(NOTIFICACOES)).put(ESTADO, new Response(JSON.stringify(x)));
+
+const mostrar = (titulo, texto, mais = {}) =>
+  self.registration.showNotification(titulo, {
+    body: texto,
+    icon: 'icones/icone-192.png',
+    lang: 'pt-BR',
+    data: { url: `${self.registration.scope}#previsao` },
+    ...mais,
+  });
+
+async function alertasDeAgora() {
+  const r = await fetch('previsao.json', { cache: 'no-cache' });
+  if (!r.ok) throw Error(r.status);
+  return (await r.json()).avisos;
+}
+const emDias = (texto) => Date.parse(`${texto}T00:00Z`) / 864e5;
+const diaDeHoje = () => Math.floor((Date.now() / 36e5 - 3) / 24);
+/** A chuva de um dia pode virar chuva acumulada na rodada seguinte: é o mesmo alerta. */
+const familia = (tipo) => (tipo === 'acumulado' ? 'chuva' : tipo);
+
+/** Os que a pessoa ainda não viu: de outro período, ou que subiram de nível. Já deixa anotado. */
+function novidades(alertas, estado) {
+  const novos = [];
+  for (const a of [...alertas].sort((x, y) => emDias(x.de) - emDias(y.de))) {
+    if (a.nivel < estado.nivel || emDias(a.ate) < diaDeHoje() || emDias(a.de) > diaDeHoje() + ATE_DIAS_ANTES) continue;
+    const visto = estado.vistos[familia(a.tipo)];
+    const mesmo = visto && emDias(a.de) <= emDias(visto.ate) + 1;
+    if (!mesmo || a.nivel > visto.nivel) novos.push(a);
+    estado.vistos[familia(a.tipo)] = {
+      ate: mesmo && visto.ate > a.ate ? visto.ate : a.ate,
+      nivel: mesmo ? Math.max(visto.nivel, a.nivel) : a.nivel,
+    };
+  }
+  return novos;
+}
+
+function mostrarAlerta(a) {
+  const curta = (d) => `${+d.slice(8)}/${+d.slice(5, 7)}`;
+  const quando = a.de === a.ate ? curta(a.de) : `${curta(a.de)} a ${curta(a.ate)}`;
+  const falta = emDias(a.de) - diaDeHoje();
+  const espera = falta > 0 ? ` Ainda não está em vigor: começa ${falta === 1 ? 'amanhã' : `em ${falta} dias`}.` : '';
+  return mostrar(`${a.nome}: ${a.titulo}`, `${quando}.${espera} ${a.texto} Automático, não oficial.`, {
+    tag: `a735-${familia(a.tipo)}`,
+    renotify: true,
+  });
+}
+
+/** Vê se há alerta novo e mostra. Sem internet, fica para a próxima vez. */
+async function conferir() {
+  const estado = await lerEstado();
+  if (!estado) return;
+  const novos = novidades(await alertasDeAgora(), estado);
+  await gravarEstado(estado);
+  await Promise.all(novos.map(mostrarAlerta));
+}
+
+/** Ativou agora: os alertas de hoje a pessoa acabou de ver na página. */
+async function comecar() {
+  const estado = await lerEstado();
+  novidades(await alertasDeAgora().catch(() => []), estado);
+  await gravarEstado(estado);
+  await mostrar('Notificações ativadas', 'Os próximos alertas para José Bonifácio chegam assim.', { tag: 'a735' });
+}
+
+self.addEventListener('message', (ev) => {
+  const acao = { comecar, conferir }[ev.data?.tipo];
+  if (acao) ev.waitUntil(acao().catch(() => {}));
+});
+self.addEventListener('periodicsync', (ev) => {
+  if (ev.tag === TAREFA) ev.waitUntil(conferir());
+});
+self.addEventListener('notificationclick', (ev) => {
+  ev.notification.close();
+  const { url } = ev.notification.data;
+  ev.waitUntil(
+    self.clients.matchAll({ type: 'window' }).then(async ([janela]) => {
+      if (!janela) return self.clients.openWindow(url);
+      await janela.focus();
+      return janela.navigate(url).catch(() => {}); // página ainda sem este sw.js: basta trazê-la para a frente
+    }),
+  );
+});

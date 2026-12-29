@@ -1,7 +1,7 @@
 // Episódios e extremos da A735 desde 2007, para a aba Climatologia: os 10 maiores de cada tipo.
 // Os extremos de um dia só vêm de medições. Os períodos aceitam dias completados com o ERA5, que saem contados.
 import { COL } from '../site/js/config.js';
-import { existe } from '../site/js/numeros.js';
+import { diferenca, existe } from '../site/js/numeros.js';
 import { deIso, diaDe, iso, partes } from '../site/js/tempo.js';
 import { QUENTE, TREGUA, periodos } from './avisos.mjs';
 
@@ -25,7 +25,7 @@ const umaCasa = (x) => +x.toFixed(1);
 const horaDe = (hora) => (((hora - 3) % 24) + 24) % 24;
 
 /** Junta as horas em dias. O INMET marca a hora que terminou. */
-function porDia(lista) {
+export function porDia(lista) {
   const dias = new Map();
   for (const [hora, r] of lista) {
     const dia = diaDe(hora - 1);
@@ -66,6 +66,47 @@ function eraPorDia(eras) {
 }
 
 /**
+ * As ondas de calor e de frio entre dois dias.
+ * @param temperatura dia → { max, min, doEra } ou null
+ * @param normalDe dia → [máxima, mínima] normais
+ * @returns {{ resumir: Function, calor: object[], frio: object[] }}
+ */
+export function ondasEntre({ temperatura, normalDe, primeiro, ultimo }) {
+  /** Máxima ou mínima de um período, com a data, o desvio médio e quantos dias são do ERA5. estimado: a do pico também é. */
+  const resumir = (inicio, fim, qual) => {
+    const melhor = qual === 'max' ? (a, b) => a > b : (a, b) => a < b;
+    let [pico, quando, soma, doEra] = [null, null, 0, 0];
+    for (let d = inicio; d <= fim; d++) {
+      const t = temperatura(d);
+      if (!t) continue;
+      if (pico === null || melhor(t[qual], pico)) [pico, quando] = [t[qual], d];
+      soma += t[qual] - normalDe(d)[qual === 'max' ? 0 : 1];
+      doEra += t.doEra;
+    }
+    const n = fim - inicio + 1;
+    return {
+      de: iso(inicio),
+      ate: iso(fim),
+      dias: n,
+      valor: umaCasa(pico),
+      quando: iso(quando),
+      desvio: umaCasa(soma / n),
+      doEra,
+      ...(temperatura(quando).doEra && { estimado: true }),
+    };
+  };
+  const ondasDe = (qual, acima, tregua) =>
+    periodos(acima, primeiro, ultimo, QUENTE, tregua)
+      .filter((o) => o.fortes >= DIAS_DE_ONDA)
+      .map((o) => resumir(o.inicio, o.ate, qual));
+  return {
+    resumir,
+    calor: ondasDe('max', (d) => diferenca(temperatura(d)?.max ?? NaN, normalDe(d)[0]), TREGUA),
+    frio: ondasDe('min', (d) => diferenca(normalDe(d)[1], temperatura(d)?.min ?? NaN), TREGUA_NO_FRIO),
+  };
+}
+
+/**
  * @param lista medições em ordem
  * @param extras dias completados com o ERA5 ajustado: Map(dia → [máxima, mínima, chuva])
  * @param eras ERA5 por ano, como veio
@@ -89,43 +130,16 @@ export function episodios({ lista, extras, eras, normal, hoje, onda }) {
   };
   const normalDe = (d) => normal[partes(d).mes];
 
-  /** Máxima ou mínima de um período, com a data, o desvio médio e quantos dias são do ERA5. */
-  const resumir = (inicio, fim, qual) => {
-    const melhor = qual === 'max' ? (a, b) => a > b : (a, b) => a < b;
-    let [pico, quando, soma, doEra] = [null, null, 0, 0];
-    for (let d = inicio; d <= fim; d++) {
-      const t = temperatura(d);
-      if (!t) continue;
-      if (pico === null || melhor(t[qual], pico)) [pico, quando] = [t[qual], d];
-      soma += t[qual] - normalDe(d)[qual === 'max' ? 0 : 1];
-      doEra += t.doEra;
-    }
-    const n = fim - inicio + 1;
-    return {
-      de: iso(inicio),
-      ate: iso(fim),
-      dias: n,
-      valor: umaCasa(pico),
-      quando: iso(quando),
-      desvio: umaCasa(soma / n),
-      doEra,
-    };
-  };
-  const ondasDe = (qual, acima, tregua) =>
-    periodos(acima, primeiro, ultimo, QUENTE, tregua)
-      .filter((o) => o.fortes >= DIAS_DE_ONDA)
-      .map((o) => resumir(o.inicio, o.ate, qual));
+  const { resumir, calor: ondas, frio } = ondasEntre({ temperatura, normalDe, primeiro, ultimo });
   const maisLongas = (lista) =>
     lista.sort((a, b) => b.dias - a.dias || Math.abs(b.desvio) - Math.abs(a.desvio)).slice(0, QUANTOS);
 
-  let calor = ondasDe('max', (d) => (temperatura(d)?.max ?? NaN) - normalDe(d)[0], TREGUA);
+  let calor = ondas;
   if (onda) {
     // a que está em curso vai até ontem, mesmo que ontem tenha sido dia de trégua
     calor = calor.filter((o) => o.ate < onda);
     calor.push({ ...resumir(deIso(onda), ultimo, 'max'), emCurso: true });
   }
-  const frio = ondasDe('min', (d) => normalDe(d)[1] - (temperatura(d)?.min ?? NaN), TREGUA_NO_FRIO);
-
   /** Os dias de maior (sinal 1) ou menor (−1) valor. */
   const topo = (valor, sinal, vale, mais = () => ({})) =>
     [...dias]

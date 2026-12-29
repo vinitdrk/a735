@@ -48,7 +48,7 @@ export function preencherTabela(tabela, cabecalho, linhas) {
 export function rolagemAcessivel() {
   const ajustar = (area) => {
     const rola = area.scrollWidth > area.clientWidth + 1;
-    const nome = `Tabela: ${area.closest('section').querySelector('h2')?.textContent || 'meses'}, role para o lado`;
+    const nome = `Tabela: ${area.closest('.modulo, dialog').querySelector('h2, h3')?.textContent || 'dados'}, role para o lado`;
     for (const [atributo, valor] of [
       ['tabindex', '0'],
       ['role', 'region'],

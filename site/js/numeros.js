@@ -41,3 +41,6 @@ export function comSinal(x, casas = 1) {
 export const paraPlanilha = (x, casas = 2) => (existe(x) ? String(+x.toFixed(casas)).replace('.', ',') : '');
 
 export const plural = (n, um, varios) => (n === 1 ? um : varios);
+
+/** Diferença entre dois valores como a página os escreve, com uma casa: 37,2 contra 32,2 são 5,0, mesmo que por trás sejam 4,97. */
+export const diferenca = (a, b) => (Math.round(a * 10) - Math.round(b * 10)) / 10;

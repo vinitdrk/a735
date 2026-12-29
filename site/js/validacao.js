@@ -335,13 +335,13 @@ function desenhar(B) {
     aoEscolher: alternar,
     ausente: semWN3 && { nome: nomeDoModelo(WN3), origem: 'Google, IA', porque: porqueFaltaWN3(B) },
   });
-  for (const id of ['cx-antes', 'cx-hora', 'tab']) $(id).closest('section').hidden = futuro;
+  for (const id of ['mo-antes', 'mo-hora', 'mo-tabela']) $(id).hidden = futuro;
   desenharSerie(B);
   if (futuro) {
-    $('cx-situacoes').hidden = true;
+    $('mo-situacoes').hidden = true;
     return;
   }
-  $('cx-hora').hidden = Boolean(c.dia);
+  $('mo-hora').hidden = Boolean(c.dia);
   desenharHoras(B);
   desenharSituacoes(B, ranking);
   desenharTabela(B);
@@ -385,7 +385,7 @@ function alternar(id) {
   mudar({ escolhidos: lista });
   marcarEscolhidos(lista);
   desenharSerie(base);
-  if ($('cx-antes').hidden) return;
+  if ($('mo-antes').hidden) return;
   desenharHoras(base);
   desenharAntecedencias();
 }
@@ -499,7 +499,7 @@ let antesNaTela = false;
 const ceder = () => (globalThis.scheduler?.yield ? scheduler.yield() : new Promise((r) => setTimeout(r)));
 
 async function desenharAntecedencias() {
-  if (!antesNaTela || !base || $('cx-antes').hidden) return;
+  if (!antesNaTela || !base || $('mo-antes').hidden) return;
   const B = base;
   const minha = vez;
   const alvo = $('antes');
@@ -585,8 +585,7 @@ const MIN_DIAS_SITUACAO = 8;
 
 function desenharSituacoes(B, { indices }) {
   const temTabela = B.v === 'tmax' || B.v === 'tmin';
-  $('cx-situacoes').hidden = !temTabela;
-  $('cx-antes').parentNode.classList.toggle('uma', Boolean(B.c.dia) && !temTabela);
+  $('mo-situacoes').hidden = !temTabela;
   if (!temTabela) return;
   const situacoes = situacoesDe(B).map((s) => ({ ...s, dias: indices.filter(s.vale) }));
   const modelos = linhas
@@ -755,7 +754,7 @@ export function redesenhar() {
   if (!base || $('resultado').hidden) return;
   repintarFaixas();
   desenharSerie(base);
-  if ($('cx-antes').hidden) return;
+  if ($('mo-antes').hidden) return;
   desenharHoras(base);
   desenharAntecedencias();
 }
@@ -806,7 +805,7 @@ export function iniciarValidacao() {
       desenharAntecedencias();
     },
     { rootMargin: '300px' },
-  ).observe($('cx-antes'));
+  ).observe($('antes')); // fechado no módulo, o gráfico não conta como visível
 }
 
 /** Para conferir as contas de fora da página. */

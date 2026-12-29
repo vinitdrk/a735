@@ -1,7 +1,8 @@
-// Avisos da aba Previsão: o que os modelos, juntos, indicam de fora do comum nos próximos dias.
+// Alertas da aba Previsão: o que os modelos, juntos, indicam de fora do comum nos próximos dias. No código, "aviso" é qualquer
+// alerta; na página, Aviso é o nome do nível 1.
 // Cada regra é a mesma para hoje e para o passado. Assim o aviso sai com a frequência com que ela já se confirmou na A735.
 import { ANTECEDENCIAS } from '../site/js/config.js';
-import { existe } from '../site/js/numeros.js';
+import { diferenca, existe } from '../site/js/numeros.js';
 
 /**
  * Onda de calor pela definição de Huth e outros (2000): começa e termina em dia QUENTE, nenhum dia fica abaixo da TREGUA e a
@@ -10,6 +11,11 @@ import { existe } from '../site/js/numeros.js';
  */
 export const QUENTE = 5;
 export const TREGUA = 2.6;
+/**
+ * Depois do último dia QUENTE de uma onda, o alerta não some: desce de nível até a máxima ficar abaixo da TREGUA. É laranja a partir
+ * de QUASE, a 1 °C do limite, que é o quanto a previsão costuma errar, e amarelo no resto.
+ */
+const QUASE = 4;
 /**
  * Dias de onda, com pelo menos 3 deles quentes, que garantem cada cor, como nos avisos do INMET: de 3 a 5, laranja; mais de 5,
  * vermelho. Em 15 anos medidos na A735, houve 20 episódios de 3 dias ou mais, e 5 passaram de 5.
@@ -37,12 +43,12 @@ const consenso = (valores, limite, fracao, minimo) => {
   return { sim: atinge >= limite, quantos, total: v.length, valor: v[0], forca: quantos / v.length, atinge };
 };
 
-/** 1 amarelo, 2 laranja, 3 vermelho, 4 roxo: quantos dos limites, do mais brando ao mais grave, o valor alcança. */
+/** 1 Aviso, amarelo; 2 Alerta, laranja; 3 Alerta grave, vermelho; 4 Alerta extremo, roxo: quantos dos limites, do mais brando ao mais grave, o valor alcança. */
 const nivel = (valor, limites) => Math.max(1, limites.filter((limite) => valor >= limite).length);
 
 const mudou = (dia, k) => {
   const [a, b] = [dia(k)?.max, dia(k - 2)?.max];
-  return existe(a) && existe(b) ? a - b : null;
+  return existe(a) && existe(b) ? diferenca(a, b) : null;
 };
 
 /**
@@ -60,20 +66,21 @@ export const REGRAS = {
     preve(dia, k) {
       const { max, normal } = dia(k) || {};
       if (!existe(max) || !normal) return null;
-      return { sim: max >= normal[0] + 5, valor: max, forca: max - normal[0] };
+      const forca = diferenca(max, normal[0]);
+      return { sim: forca >= QUENTE, valor: max, forca };
     },
-    houve: ({ max, normal }, d) => (existe(max[d]) ? max[d] >= normal(d)[0] + 5 : null),
+    houve: ({ max, normal }, d) => (existe(max[d]) ? diferenca(max[d], normal(d)[0]) >= QUENTE : null),
     nivel: ({ forca }) => nivel(forca, [5, 6, 7, 8]),
   },
   frio: {
     preve(dia, k) {
       const { max, min, normal } = dia(k) || {};
       if (!existe(max) || !existe(min) || !normal) return null;
-      const falta = Math.max(normal[1] - 5 - min, normal[0] - 6 - max);
+      const falta = Math.max(diferenca(normal[1], min) - 5, diferenca(normal[0], max) - 6);
       return { sim: falta >= 0, valor: min, forca: falta };
     },
     houve: ({ max, min, normal }, d) =>
-      existe(max[d]) && existe(min[d]) ? min[d] <= normal(d)[1] - 5 || max[d] <= normal(d)[0] - 6 : null,
+      existe(max[d]) && existe(min[d]) ? diferenca(normal(d)[1], min[d]) >= 5 || diferenca(normal(d)[0], max[d]) >= 6 : null,
     // graus além do limite do aviso
     nivel: ({ forca }) => nivel(forca, [0, 3, 5, 8]),
   },
@@ -92,7 +99,7 @@ export const REGRAS = {
       const x = mudou(dia, k);
       return x === null ? null : { sim: x <= -6, valor: x, forca: -x };
     },
-    houve: ({ max }, d) => (existe(max[d]) && existe(max[d - 2]) ? max[d] - max[d - 2] <= -6 : null),
+    houve: ({ max }, d) => (existe(max[d]) && existe(max[d - 2]) ? diferenca(max[d], max[d - 2]) <= -6 : null),
     // mudar de temperatura não é perigo por si: quando é, sai também o aviso de frio, de geada ou de calor
     nivel: ({ forca }) => nivel(forca, [6, 10]),
   },
@@ -101,7 +108,7 @@ export const REGRAS = {
       const x = mudou(dia, k);
       return x === null ? null : { sim: x >= 5, valor: x, forca: x };
     },
-    houve: ({ max }, d) => (existe(max[d]) && existe(max[d - 2]) ? max[d] - max[d - 2] >= 5 : null),
+    houve: ({ max }, d) => (existe(max[d]) && existe(max[d - 2]) ? diferenca(max[d], max[d - 2]) >= 5 : null),
     nivel: ({ forca }) => nivel(forca, [5, 10]),
   },
   chuva: {
@@ -141,8 +148,8 @@ const DIAS_DA_SOMA = 5;
 /** Dia da ponta que não traz pelo menos isto fica fora do período. */
 const PONTA = 5;
 /** Soma que confirma o aviso. Em 5 dias, 40 mm no ERA5 são tão comuns quanto 50 mm no pluviômetro da A735 (9% das vezes). */
-const SOMOU = 50;
-const SOMOU_NO_ERA = 40;
+export const SOMOU = 50;
+export const SOMOU_NO_ERA = 40;
 
 /** Quanto cada modelo soma do dia i ao j. Só entram os que têm todos os dias. */
 function somas(mm, i, j) {
@@ -237,15 +244,20 @@ const emPassos = (avisos, certos) =>
  * @param dia dia(k) da rodada atual
  * @param passado passado(u, k): o dia u + k como a rodada do dia u previa; com k negativo, o medido
  * @param real { max, min, umidade, forte, temporal, mm, mmEra, normal(d) } medidos, por dia
- * @returns [{ tipo, de, ate, pico, valor, nivel, quantos?, total?, limite?, acerto, comum, dias?, jaFaz? }], com os dias contados a partir
- *   de hoje. dias: duração da onda de calor, contando os jaFaz dias que ela já
- *   tinha antes de hoje; acerto: % dos avisos assim que se confirmaram; comum: % de todos os dias em que isso acontece
+ * @param medir falso para não calcular o acerto, que é a parte demorada
+ * @returns [{ tipo, de, ate, pico, valor, nivel, quantos?, total?, limite?, acerto, comum, dias?, jaFaz?, depois? }], com os dias
+ *   contados a partir de hoje. dias: duração da onda de calor, contando os jaFaz dias que ela já tinha antes de hoje; depois: são os
+ *   dias quentes que sobram no fim dela; acerto: % dos avisos assim que se confirmaram; comum: % de todos os dias em que isso acontece
  */
-export function avisos({ dia, passado, real, nd }) {
+export function avisos({ dia, passado, real, nd, medir = true }) {
   const saida = [];
+  const ondas = ondasDeCalor(dia, real, nd, passado);
+  const contar = (regra, pico) => {
+    if (!medir) return { acerto: null, comum: null };
+    return { acerto: confirmados(conferir(regra, passado, real, nd), pico), comum: frequencia(regra, real, nd) };
+  };
   for (const [tipo, regra] of Object.entries(REGRAS)) {
-    const ondas = tipo === 'calor' ? ondasDeCalor(dia, real, nd, passado) : [];
-    const daOnda = (k) => ondas.find((o) => k >= o.inicio && k <= o.ate);
+    const daOnda = (k) => (tipo === 'calor' ? ondas.find((o) => k >= o.inicio && k <= o.ate) : undefined);
     const grupos = [];
     for (const k of ANTECEDENCIAS) {
       const p = regra.preve(dia, k);
@@ -258,19 +270,15 @@ export function avisos({ dia, passado, real, nd }) {
         if ((p.nivel - ultimo.p.nivel || p.forca - ultimo.p.forca) > 0) Object.assign(ultimo, { p, pico: k });
       } else grupos.push({ de: k, ate: k, pico: k, p });
     }
-    if (!grupos.length) continue;
-    const placar = conferir(regra, passado, real, nd);
-    const comum = frequencia(regra, real, nd);
     for (const { de, ate, pico, p } of grupos) {
-      const aviso = { tipo, de, ate, pico, valor: +p.valor.toFixed(1), nivel: p.nivel, acerto: confirmados(placar, pico), comum };
+      const aviso = { tipo, de, ate, pico, valor: +p.valor.toFixed(1), nivel: p.nivel, ...contar(regra, pico) };
       if (p.total) Object.assign(aviso, { quantos: p.quantos, total: p.total });
       if (tipo === 'chuva') {
         aviso.limite = CHUVA[p.nivel - 1];
         aviso.quantos = Object.values(dia(pico).mm).filter((x) => x >= aviso.limite).length;
       }
       if (tipo === 'calor') {
-        const { maximas = [], normal } = dia(pico);
-        Object.assign(aviso, { quantos: maximas.filter((x) => x >= normal[0] + 5).length, total: maximas.length });
+        Object.assign(aviso, quantosPassam(dia(pico)));
         const { inicio, dias, fortes } = daOnda(pico);
         aviso.dias = fortes >= DURACAO.laranja ? dias : fortes;
         aviso.jaFaz = Math.max(0, -inicio);
@@ -280,6 +288,7 @@ export function avisos({ dia, passado, real, nd }) {
       saida.push(aviso);
     }
   }
+  saida.push(...fimDasOndas(ondas, saida, dia, contar));
   const somada = chuvaSomada(ANTECEDENCIAS.map((k) => dia(k)?.mm));
   if (somada) {
     // um aviso só: o do período absorve os dias de chuva forte que encostam nele, e fica com a cor mais grave
@@ -293,13 +302,59 @@ export function avisos({ dia, passado, real, nd }) {
       valor: +valor.toFixed(1),
       nivel: Math.max(somada.nivel, pior?.nivel ?? 1),
       ...(pior && { pico: pior.pico, numDia: { quantos: pior.quantos, total: pior.total, limite: pior.limite } }),
-      acerto: acertoDaSoma(passado, real, nd),
+      acerto: medir ? acertoDaSoma(passado, real, nd) : null,
       comum: null,
     });
   }
   // a volta do calor já está dita no aviso de calor
   const temCalor = (k) => saida.some((a) => a.tipo === 'calor' && k >= a.de && k <= a.ate);
   return saida.filter((a) => a.tipo !== 'subida' || !temCalor(a.pico)).sort((a, b) => b.nivel - a.nivel || a.de - b.de);
+}
+
+/** Quantos modelos, sem o viés, põem a máxima do dia em QUENTE. */
+const quantosPassam = ({ maximas = [], normal }) => ({
+  quantos: maximas.filter((x) => diferenca(x, normal[0]) >= QUENTE).length,
+  total: maximas.length,
+});
+
+/** Os dias quentes que sobram no fim de cada onda, um aviso por cor. Confirma quando o dia não fica abaixo da TREGUA. */
+function fimDasOndas(ondas, saida, dia, contar) {
+  const lista = [];
+  for (const onda of ondas) {
+    if (onda.fortes < DURACAO.laranja) continue;
+    const onde = saida.find((a) => a.tipo === 'calor' && a.ate === onda.ate);
+    let teto = onde ? onde.nivel - 1 : 2;
+    for (let k = Math.max(0, onda.ate + 1); k <= onda.cauda; k++) {
+      if (ondas.some((o) => o.inicio > onda.ate && k >= o.inicio)) break; // já é a próxima
+      const { max, normal } = dia(k);
+      const forca = diferenca(max, normal[0]);
+      teto = Math.min(teto, forca >= QUASE ? 2 : 1);
+      const ultimo = lista.at(-1);
+      if (ultimo?.ate === k - 1 && ultimo.nivel === teto) {
+        ultimo.ate = k;
+        if (forca > ultimo.forca) Object.assign(ultimo, { pico: k, valor: max, forca });
+      } else lista.push({ de: k, ate: k, pico: k, valor: max, forca, nivel: teto });
+    }
+  }
+  return lista.map(({ forca, ...a }) => {
+    const [menor, maior] = a.nivel === 2 ? [QUASE, QUENTE] : [TREGUA, QUASE];
+    const regra = {
+      preve(quando, k) {
+        const { max, normal } = quando(k) || {};
+        const x = existe(max) && normal ? diferenca(max, normal[0]) : NaN;
+        return existe(x) ? { sim: x >= menor && x < maior } : null;
+      },
+      houve: ({ max, normal }, d) => (existe(max[d]) ? diferenca(max[d], normal(d)[0]) >= TREGUA : null),
+    };
+    return {
+      tipo: 'calor',
+      ...a,
+      valor: +a.valor.toFixed(1),
+      depois: true,
+      ...quantosPassam(dia(a.pico)),
+      ...contar(regra, a.pico),
+    };
+  });
 }
 
 /** Em quantos por cento dos dias isso acontece, com ou sem aviso. */
@@ -311,7 +366,8 @@ function frequencia(regra, real, nd) {
 /**
  * Períodos fora do normal entre dois dias, pela definição de Huth.
  * @param acima quantos graus o dia passa do normal, para o lado procurado; NaN quando não se sabe
- * @returns [{ inicio, ate, dias, fortes }]; fortes: quantos dias passam do limite
+ * @returns [{ inicio, ate, dias, fortes, cauda }]; fortes: quantos dias passam do limite; cauda: último dia antes de
+ *   outro abaixo da trégua, mesmo que depois de ate nenhum passe do limite
  */
 export function periodos(acima, de, ate, limite, tregua) {
   const saida = [];
@@ -319,14 +375,15 @@ export function periodos(acima, de, ate, limite, tregua) {
     if (!(acima(inicio) >= limite)) continue;
     let soma = 0;
     let contados = 0;
-    let [fim, fortes] = [inicio, 0];
+    let [fim, fortes, cauda] = [inicio, 0, inicio];
     for (let k = inicio; k <= ate && acima(k) >= tregua; k++) {
       soma += acima(k);
+      cauda = k;
       if (acima(k) < limite) continue;
       contados++;
-      if (soma / (k - inicio + 1) >= limite) [fim, fortes] = [k, contados];
+      if (soma >= limite * (k - inicio + 1) - 1e-6) [fim, fortes] = [k, contados];
     }
-    saida.push({ inicio, ate: fim, dias: fim - inicio + 1, fortes });
+    saida.push({ inicio, ate: fim, dias: fim - inicio + 1, fortes, cauda });
     inicio = fim;
   }
   return saida;
@@ -338,10 +395,10 @@ export function ondasDeCalor(dia, { max, normal }, nd, passado) {
     if (k < 0) {
       const d = nd + k;
       // dia que a estação não mediu inteiro: vale o previsto para ele, para a falha não zerar a conta
-      return (existe(max[d]) ? max[d] : (passado(d, 0)?.max ?? NaN)) - normal(d)[0];
+      return diferenca(existe(max[d]) ? max[d] : (passado(d, 0)?.max ?? NaN), normal(d)[0]);
     }
     const { max: previsto, normal: n } = dia(k) || {};
-    return existe(previsto) && n ? previsto - n[0] : NaN;
+    return existe(previsto) && n ? diferenca(previsto, n[0]) : NaN;
   };
-  return periodos(acima, -Math.min(PASSADO_DA_ONDA, nd), ANTECEDENCIAS.at(-1), QUENTE, TREGUA).filter((o) => o.ate >= 0);
+  return periodos(acima, -Math.min(PASSADO_DA_ONDA, nd), ANTECEDENCIAS.at(-1), QUENTE, TREGUA).filter((o) => o.cauda >= 0);
 }

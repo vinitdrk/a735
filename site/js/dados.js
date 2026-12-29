@@ -95,6 +95,9 @@ const carregarUm = (nome) => comIndiceNovo(() => (indice.arquivos[nome] ? arquiv
 export const carregarPrevisao = () => carregarUm('previsao');
 export const carregarClimatologia = () => carregarUm('estacao');
 export const carregarCombinada = () => carregarUm('combinada');
+export const carregarAlertas = () => carregarUm('alertas');
+/** null enquanto o robô não a publicar */
+export const carregarLonga = async () => (indice.arquivos.longa ? carregarUm('longa') : null);
 
 export const carregarMedicoes = (a, b) =>
   Promise.all(

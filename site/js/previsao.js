@@ -109,8 +109,8 @@ function escreverManchete(dias) {
   $('pv-p').textContent = frases.join(' ');
 }
 
-/* ---------- avisos ---------- */
-/** Os avisos que ainda valem, em palavras e com os números de quando o robô os calculou. nomeDe: como chamar cada dia. */
+/* ---------- alertas ---------- */
+/** Os alertas que ainda valem, em palavras e com os números de quando o robô os calculou. nomeDe: como chamar cada dia. */
 function avisosEmPalavras(nomeDe) {
   const dias = diasAFrente(false);
   const doDia = (k) => dias.find((p) => p.k === k);
@@ -120,27 +120,43 @@ function avisosEmPalavras(nomeDe) {
     const p = doDia(a.pico) || de;
     const aviso = escreverAviso(a, { dia: partes(p.d).dia, max: p.max.v, min: p.min.v }, normalDe(p));
     if (!aviso) return [];
-    const quando = de === ate ? nomeDe(de.d) : `${nomeDe(de.d)} a ${nomeDe(ate.d).toLowerCase()}`;
-    return { ...aviso, quando: `Alerta ${aviso.cor} · ${quando}` };
+    const ligacao = ate.d - de.d === 1 ? 'e' : 'a';
+    const quando = de === ate ? nomeDe(de.d) : `${nomeDe(de.d)} ${ligacao} ${nomeDe(ate.d).toLowerCase()}`;
+    return { ...aviso, quando: `${aviso.nome} · ${quando}`, falta: Math.max(0, de.d - hoje()) };
   });
 }
 
 function desenharAvisos(dias) {
-  const itens = avisosEmPalavras(nomeDoDia).map((a) =>
+  const todos = avisosEmPalavras(nomeDoDia);
+  const item = (a) =>
     cria(
       'li',
-      { className: a.cor },
+      { className: `${a.cor}${a.falta ? ' futuro' : ''}` },
       cria('strong', {}, a.titulo),
       cria('span', { className: 'quando' }, a.quando),
+      ...(a.falta ? [cria('p', { className: 'espera' }, `Ainda não está em vigor: começa ${daquiA(a.falta)}.`)] : []),
       cria('p', {}, a.texto),
       ...(a.acerto ? [cria('p', { className: 'suave' }, `${a.acerto} ${a.comum}`.trim())] : []),
+    );
+  const grupo = (titulo, lista) =>
+    lista.length ? [cria('h2', { className: 'grupo' }, titulo), cria('ul', { className: 'avisos' }, ...lista.map(item))] : [];
+  $('pv-avisos').replaceChildren(
+    ...grupo(
+      'Em vigor hoje',
+      todos.filter((a) => !a.falta),
+    ),
+    ...grupo(
+      'Previstos, ainda não em vigor',
+      todos.filter((a) => a.falta).sort((a, b) => a.falta - b.falta),
     ),
   );
-  $('pv-avisos').replaceChildren(...itens);
-  $('pv-avisos').hidden = !itens.length;
-  $('pv-calmo').hidden = Boolean(itens.length) || !previsao.avisos;
-  $('pv-calmo').textContent = `Sem avisos até ${nomeDoDia(dias.at(-1).d).toLowerCase()}.`;
+  $('pv-calmo').hidden = Boolean(todos.length) || !previsao.avisos;
+  $('pv-calmo').textContent = `Sem alertas até ${nomeDoDia(dias.at(-1).d).toLowerCase()}.`;
 }
+const daquiA = (dias) => (dias === 1 ? 'amanhã' : `em ${dias} dias`);
+
+$('pv-passados').onclick = async () => (await import('./passados.js')).abrir();
+$('pv-notificar').onclick = async () => (await import('./notificacoes.js')).abrir();
 
 /* ---------- os próximos dias ---------- */
 const chanceDeChuva = ({ chuva }) => arredondarChance(chuva?.[3]);
@@ -371,7 +387,10 @@ $('pv-png').onclick = async () => {
   try {
     const { desenharImagem } = await import('./imagem.js');
     const nome = (d) => diaCurto(d).split('/')[0]; // a imagem pode ser vista outro dia: nada de "hoje"
-    const avisos = avisosEmPalavras(nome);
+    const avisos = avisosEmPalavras(nome).map((a) => ({
+      ...a,
+      espera: a.falta ? `Em ${diaCurto(hoje()).split(' ')[1]}, data desta imagem, ainda não estava em vigor.` : '',
+    }));
     const imagem = await desenharImagem({
       titulo: 'Previsão para José Bonifácio',
       subtitulo: `${diaCurto(dias[0].d)} a ${diaCurto(dias.at(-1).d)}, atualizada em ${momento(previsao.em)}`,
@@ -389,7 +408,7 @@ $('pv-png').onclick = async () => {
       rodape: [
         'Azul, mínima; laranja, máxima. A faixa em volta acertou 8 de cada 10 dias; o traço é o normal do mês.',
         ...(avisos.length
-          ? ['Avisos automáticos do site, não oficiais. Para tempo severo, consulte o INMET e a Defesa Civil.']
+          ? ['Alertas automáticos do site, não oficiais. Para tempo severo, consulte o INMET e a Defesa Civil.']
           : []),
         `${location.host}${location.pathname}, com dados de INMET e Open-Meteo`,
       ],

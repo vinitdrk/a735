@@ -3,6 +3,8 @@ import { recarregar, limparCaixa, lerMinhas, oIndice, sincronizar, usarEmbutido,
 import { aoMudarTema } from './cores.js';
 import { esconderDica } from './dica.js';
 import { aplicarEndereco, iniciarEstado, lerEndereco } from './estado.js';
+import './instalar.js';
+import { iniciarModulos } from './modulos.js';
 import { $, rolagemAcessivel } from './pagina.js';
 import { hoje, momento } from './tempo.js';
 import { atualizar, buscarAgora, esquecerBusca, iniciarValidacao, periodoAtual, redesenhar } from './validacao.js';
@@ -35,6 +37,7 @@ async function mostrarAba(nome) {
   const mudou = aberta && aberta !== nome;
   aberta = nome;
   esconderDica();
+  document.querySelectorAll('dialog[open]').forEach((d) => d.close());
   document.title = `${abas[nome].titulo} · A735`;
   for (const outra in abas) $(`v-${outra}`).hidden = outra !== nome;
   document.querySelectorAll('.topo nav a').forEach((a) => {
@@ -141,11 +144,12 @@ async function iniciar() {
   document.querySelectorAll('[data-fecha]').forEach((b) => (b.onclick = () => b.closest('dialog').close()));
   $('abrir-importar').onclick = async () => (await import('./importar.js')).abrir({ aoMudar: atualizar, periodo: periodoAtual });
 
+  const refazer = () => abas[aberta].redesenhar?.();
+  iniciarModulos(refazer);
   avisarRobo();
   rotear();
   rolagemAcessivel();
 
-  const refazer = () => abas[aberta].redesenhar?.();
   let largura = innerWidth;
   let pedido = 0;
   addEventListener('resize', () => {
@@ -175,6 +179,7 @@ async function iniciar() {
     conferidoEm = 0;
     await conferir();
     await limparCaixa(new URL('..', import.meta.url).pathname).catch(() => {});
+    if (window.Notification?.permission === 'granted') await (await import('./notificacoes.js')).vigiar().catch(() => {});
   });
 }
 iniciar();

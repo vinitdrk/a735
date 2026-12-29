@@ -41,7 +41,7 @@ function emLinhas(g, texto, largura) {
 }
 
 /**
- * @param avisos { titulo, quando, texto, acerto, cor } de cada aviso, acima dos dias
+ * @param avisos { titulo, quando, texto, acerto, cor, espera, falta } de cada alerta, acima dos dias
  * @param dias { nome, data, chuva, min, max, margemMin, margemMax, normal: [máx, mín] } de cada linha
  * @param escala { a, b }: temperaturas das pontas do eixo
  * @param rodape linhas de texto do pé
@@ -56,6 +56,7 @@ export async function desenharImagem({ titulo, subtitulo, avisos, dias, escala: 
   const quadros = avisos.map((aviso) => {
     const largura = LARGURA - 2 * BORDA - 2 * AVISO.margem - 34;
     const linhas = [
+      ...(aviso.espera ? [{ texto: aviso.espera, tinta: 'tinta' }] : []),
       ...emLinhas(g, aviso.texto, largura).map((texto) => ({ texto, tinta: 'tinta' })),
       ...(aviso.acerto ? emLinhas(g, aviso.acerto, largura) : []).map((texto) => ({ texto, tinta: 'suave' })),
     ];
@@ -109,10 +110,13 @@ export async function desenharImagem({ titulo, subtitulo, avisos, dias, escala: 
     g.roundRect(BORDA, y0, LARGURA - 2 * BORDA, q.alto, 20);
     g.fill();
     const [px, py] = [BORDA + AVISO.margem, y0 + AVISO.margem + 26];
-    g.fillStyle = cor[`aviso-${q.cor}`];
+    g.fillStyle = g.strokeStyle = cor[`aviso-${q.cor}`];
+    g.lineWidth = 4;
     g.beginPath();
-    g.arc(px + 10, py - 11, 10, 0, 2 * Math.PI);
-    g.fill();
+    g.arc(px + 10, py - 11, q.falta ? 8 : 10, 0, 2 * Math.PI);
+    if (q.falta)
+      g.stroke(); // vazada: ainda não está em vigor
+    else g.fill();
     escrever(q.titulo, px + 34, py, `600 34px ${TITULO}`, cor.tinta);
     const depois = px + 34 + g.measureText(q.titulo).width + 16;
     escrever(q.quando, depois, py, `500 28px ${TITULO}`, cor.suave);

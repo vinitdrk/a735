@@ -21,6 +21,8 @@
 <link rel="modulepreload" href="js/numeros.js">
 <link rel="modulepreload" href="js/pacote.js">
 <link rel="modulepreload" href="js/estado.js">
+<link rel="modulepreload" href="js/instalar.js">
+<link rel="modulepreload" href="js/modulos.js">
 <link rel="modulepreload" href="js/dados.js">
 <link rel="modulepreload" href="js/contas.js">
 <link rel="modulepreload" href="js/pagina.js">
@@ -111,46 +113,44 @@
       </div>
     </section>
 
-    <section class="largura bloco" aria-labelledby="serie-t">
-      <header><h2 id="serie-t">Previsto e medido</h2><div class="chaveta" id="serie-c"></div></header>
-      <svg id="serie" class="grafico alto"></svg>
-    </section>
-
-    <div class="largura duas">
-      <section class="bloco" id="cx-antes" aria-labelledby="antes-t">
-        <h2 id="antes-t">O erro por antecedência</h2>
-        <p>Erro médio de cada modelo por dias de antecedência. Zero é o próprio dia. A linha tracejada é a persistência.</p>
+    <div class="largura modulos">
+      <details class="modulo" id="mo-serie" open>
+        <summary><h2 id="serie-t">Previsto e medido</h2></summary>
+        <div class="chaveta" id="serie-c"></div>
+        <svg id="serie" class="grafico alto"></svg>
+      </details>
+      <details class="modulo" id="mo-antes">
+        <summary><h2>O erro por antecedência</h2></summary>
+        <p class="suave">Erro médio de cada modelo por dias de antecedência. Zero é o próprio dia. A linha tracejada é a persistência.</p>
         <svg id="antes" class="grafico"></svg>
         <p id="antes-n" class="nota" hidden></p>
-      </section>
-      <section class="bloco" id="cx-hora" aria-labelledby="hora-t">
-        <h2 id="hora-t">A hora em que cada um erra</h2>
-        <p>Viés médio por hora do dia. Acima de zero, o modelo previu mais que o medido.</p>
+      </details>
+      <details class="modulo" id="mo-hora">
+        <summary><h2>A hora em que cada um erra</h2></summary>
+        <p class="suave">Viés médio por hora do dia. Acima de zero, o modelo previu mais que o medido.</p>
         <svg id="hora" class="grafico"></svg>
-      </section>
-      <section class="bloco" id="cx-situacoes" aria-labelledby="sit-t" hidden>
-        <h2 id="sit-t">Por situação do tempo</h2>
-        <p id="sit-p"></p>
+      </details>
+      <details class="modulo" id="mo-situacoes" hidden>
+        <summary><h2>Por situação do tempo</h2></summary>
+        <p id="sit-p" class="suave"></p>
         <div class="rola"><table id="sit" class="estreita"><thead></thead><tbody></tbody></table></div>
         <button type="button" class="botao" id="sit-ano" hidden>Ver no último ano</button>
-      </section>
-    </div>
-
-    <section class="largura bloco" aria-labelledby="tab-t">
-      <header>
-        <h2 id="tab-t">Todas as métricas</h2>
+      </details>
+      <details class="modulo" id="mo-tabela">
+        <summary><h2>Todas as métricas</h2></summary>
         <div class="acoes">
           <button type="button" class="botao" id="baixar-pares">Baixar CSV</button>
           <button type="button" class="botao" id="copiar-tabela">Copiar tabela</button>
           <button type="button" class="botao" id="copiar-link">Copiar link</button>
         </div>
-      </header>
-      <div class="rola"><table id="tab"><thead></thead><tbody></tbody></table></div>
-    </section>
+        <div class="rola"><table id="tab"><thead></thead><tbody></tbody></table></div>
+      </details>
+    </div>
   </div>
 
-  <section class="largura bloco" aria-labelledby="notas-t">
-    <h2 id="notas-t">Como a conta é feita</h2>
+  <div class="largura modulos">
+  <details class="modulo" id="mo-notas">
+    <summary><h2>Como a conta é feita</h2></summary>
     <div class="notas">
       <details><summary>Comparação justa</summary><p>O ranking só usa horários em que todos os modelos e a estação têm dado. Quem tem buracos aparece depois, como amostra parcial. A régua é a persistência: repetir o que foi medido antes.</p></details>
       <details><summary>Correção de viés</summary><p>Desconta de cada modelo o erro médio dos 30 dias anteriores, por hora do dia. Não vale para a chuva.</p></details>
@@ -160,7 +160,8 @@
       <details><summary>Dias e horários</summary><p>Tudo no horário de Brasília. Um dia entra na conta com pelo menos 20 horas medidas, e o de hoje, só depois que termina.</p></details>
     </div>
     <p class="nota">O método inteiro está na <a href="documentacao.pdf" target="_blank" rel="noopener">documentação (PDF)</a>.</p>
-  </section>
+  </details>
+  </div>
 </section>
 
 <!-- ============ Previsão ============ -->
@@ -168,9 +169,13 @@
   <h1 id="pv-t">Previsão para José Bonifácio</h1>
   <p id="pv-p" class="suave"></p>
   <div id="pv-corpo" hidden>
-    <ul class="avisos" id="pv-avisos" aria-label="Avisos"></ul>
+    <div id="pv-avisos"></div>
     <p id="pv-calmo" class="nota" hidden></p>
-    <div class="acoes"><button type="button" class="botao" id="pv-png">Baixar imagem</button></div>
+    <div class="acoes">
+      <button type="button" class="botao" id="pv-passados">Alertas passados</button>
+      <button type="button" class="botao" id="pv-notificar">Receber alertas</button>
+      <button type="button" class="botao" id="pv-png">Baixar imagem</button>
+    </div>
     <ol class="dias" id="pv-dias"></ol>
     <div class="legenda">
       <span><i class="mostra bola min"></i>mínima</span>
@@ -178,28 +183,27 @@
       <span><i class="mostra faixa"></i>faixa que acertou 8 de cada 10 dias</span>
       <span><i class="mostra risco"></i>normal do mês</span>
     </div>
-    <section class="bloco" aria-labelledby="pv-mt">
-      <header>
-        <h2 id="pv-mt">O que cada modelo prevê</h2>
-        <div class="opcoes" id="pv-qual" role="radiogroup" aria-label="Máxima ou mínima">
-          <label><input type="radio" name="pv-qual" value="max" checked><span>Máxima</span></label>
-          <label><input type="radio" name="pv-qual" value="min"><span>Mínima</span></label>
-        </div>
-      </header>
+    <div class="modulos">
+    <details class="modulo" id="mo-modelos">
+      <summary><h2>O que cada modelo prevê</h2></summary>
+      <div class="opcoes" id="pv-qual" role="radiogroup" aria-label="Máxima ou mínima">
+        <label><input type="radio" name="pv-qual" value="max" checked><span>Máxima</span></label>
+        <label><input type="radio" name="pv-qual" value="min"><span>Mínima</span></label>
+      </div>
       <p id="pv-mp" class="suave"></p>
       <div class="rola"><table id="pv-mod"><thead></thead><tbody></tbody></table></div>
       <p id="pv-rod" class="nota"></p>
-    </section>
-    <section class="bloco" aria-labelledby="pv-et">
-      <h2 id="pv-et">Quanto ela costuma errar</h2>
+    </details>
+    <details class="modulo" id="mo-erros">
+      <summary><h2>Quanto ela costuma errar</h2></summary>
       <p id="pv-ep" class="suave"></p>
       <div class="rola"><table id="pv-err"><thead></thead><tbody></tbody></table></div>
-    </section>
-    <section class="bloco" aria-labelledby="pv-nt">
-      <h2 id="pv-nt">Os níveis de alerta</h2>
-      <p class="suave">A cor diz o quanto o valor foge do comum daqui, sem arredondar. No calor, a duração também conta: 3 dias já é laranja e 6, vermelho, e uma trégua curta não zera a conta. O INMET usa outros limites e não tem o roxo.</p>
+    </details>
+    <details class="modulo" id="mo-niveis">
+      <summary><h2>Os níveis de alerta</h2></summary>
+      <p class="suave">O nível diz o quanto o valor foge do comum daqui. No calor, a duração também conta: 3 dias já é Alerta e 6, Alerta grave, e uma trégua curta não zera a conta. Depois do pico, ele desce aos poucos, até a máxima ficar a menos de 2,6 °C do normal. O INMET usa outros nomes e outros limites.</p>
       <div class="rola"><table id="pv-niv">
-        <thead><tr><th scope="col">Aviso</th><th scope="col" class="amarelo">Amarelo</th><th scope="col" class="laranja">Laranja</th><th scope="col" class="vermelho">Vermelho</th><th scope="col" class="roxo">Roxo</th></tr></thead>
+        <thead><tr><th scope="col">Tipo</th><th scope="col" class="amarelo">Aviso</th><th scope="col" class="laranja">Alerta</th><th scope="col" class="vermelho">Alerta grave</th><th scope="col" class="roxo">Alerta extremo</th></tr></thead>
         <tbody>
           <tr><th scope="row">Calor<small>máxima acima do normal do mês</small></th><td>5 °C</td><td>6 °C</td><td>7 °C</td><td>8 °C</td></tr>
           <tr><th scope="row">Frio<small>mínima abaixo do normal do mês</small></th><td>5 °C</td><td>8 °C</td><td>10 °C</td><td>13 °C</td></tr>
@@ -212,13 +216,14 @@
           <tr><th scope="row">Queda ou subida<small>máxima em dois dias; a subida avisa com 5 °C</small></th><td>6 °C</td><td>10 °C</td><td>–</td><td>–</td></tr>
         </tbody>
       </table></div>
-      <p class="suave">A porcentagem de acerto vem da mesma regra aplicada às previsões guardadas desde 2024. Só conta o que atinge a estação. Granizo não tem aviso.</p>
-    </section>
-    <section class="bloco" aria-labelledby="pv-ct">
-      <h2 id="pv-ct">Como é feita</h2>
+      <p class="suave">A porcentagem de acerto vem da mesma regra aplicada às previsões guardadas desde 2024. Só conta o que atinge a estação. Granizo não tem alerta.</p>
+    </details>
+    <details class="modulo" id="mo-como">
+      <summary><h2>Como é feita</h2></summary>
       <p class="suave">É a média dos modelos, sem o viés de cada um e com mais peso para quem errou menos. Depois ela desconta o que costuma errar em dias parecidos. A de hoje também conta com o que a estação já mediu. A chance de chuva é a frequência com que choveu 1 mm ou mais quando a previsão era parecida.</p>
       <p class="suave">É automática: para tempo severo, consulte o INMET e a Defesa Civil. O método inteiro está na <a href="documentacao.pdf" target="_blank" rel="noopener">documentação (PDF)</a>.</p>
-    </section>
+    </details>
+    </div>
   </div>
 </section>
 
@@ -231,13 +236,58 @@
       <label><span>Fonte</span><select id="cl-fonte"></select></label>
       <label><span>Ano</span><select id="cl-ano"></select></label>
     </div>
-    <section class="bloco" aria-labelledby="cl-tt"><header><h2 id="cl-tt">Máxima e mínima médias</h2><div class="chaveta" id="cl-tc"></div></header><svg id="cl-temp" class="grafico"></svg></section>
-    <section class="bloco" aria-labelledby="cl-ct"><header><h2 id="cl-ct">Chuva no mês (mm)</h2><div class="chaveta" id="cl-cc"></div></header><svg id="cl-chuva" class="grafico baixo"></svg></section>
-    <section class="bloco" aria-label="Tabela dos meses"><div class="rola"><table id="cl-tab"><thead></thead><tbody></tbody></table></div></section>
-    <section class="bloco" aria-labelledby="cl-et">
-      <header><h2 id="cl-et">Extremos e episódios desde 2007</h2><label class="escolha"><span class="so-leitor">O que listar</span><select id="cl-ep"></select></label></header>
+    <div class="modulos">
+    <details class="modulo" id="mo-temp" open><summary><h2>Máxima e mínima médias</h2></summary><div class="chaveta" id="cl-tc"></div><svg id="cl-temp" class="grafico"></svg></details>
+    <details class="modulo" id="mo-chuva"><summary><h2>Chuva no mês</h2></summary><div class="chaveta" id="cl-cc"></div><svg id="cl-chuva" class="grafico baixo"></svg></details>
+    <details class="modulo" id="mo-meses"><summary><h2>Todos os meses do ano</h2></summary><div class="rola"><table id="cl-tab"><thead></thead><tbody></tbody></table></div></details>
+    <details class="modulo" id="mo-extremos">
+      <summary><h2>Extremos da A735, desde 2007</h2></summary>
+      <label class="escolha">Mostrar <select id="cl-ep"></select></label>
       <p id="cl-en" class="suave"></p>
       <div class="rola"><table id="cl-eps"><thead></thead><tbody></tbody></table></div>
+    </details>
+    </div>
+
+    <section id="longa" aria-labelledby="lg-t" hidden>
+      <h2 id="lg-t">Desde 1940</h2>
+      <p id="lg-p" class="suave"></p>
+      <div class="modulos">
+      <details class="modulo" id="mo-anos" open>
+        <summary><h3>Anomalia de cada ano e tendência</h3></summary>
+        <label class="escolha">Mostrar <select id="lg-v"></select></label>
+        <p id="lg-frase"></p>
+        <div class="chaveta" id="lg-c"></div>
+        <svg id="lg-anos" class="grafico alto"></svg>
+      </details>
+      <details class="modulo" id="mo-decadas">
+        <summary><h3>Década a década</h3></summary>
+        <p class="suave">Médias por ano. As de 1940 e 1950 são as menos seguras.</p>
+        <div class="rola"><table id="lg-dec"><thead></thead><tbody></tbody></table></div>
+      </details>
+      <details class="modulo" id="mo-eventos">
+        <summary><h3>Eventos históricos</h3></summary>
+        <ol class="eventos" id="lg-ev"></ol>
+      </details>
+      <details class="modulo" id="mo-frentes">
+        <summary><h3>Frentes frias</h3></summary>
+        <p id="lg-fp" class="suave"></p>
+        <svg id="lg-frentes" class="grafico baixo"></svg>
+        <h4>As mais fortes</h4>
+        <div class="rola"><table id="lg-ft"><thead></thead><tbody></tbody></table></div>
+      </details>
+      <details class="modulo" id="mo-recordes">
+        <summary><h3>Recordes e episódios</h3></summary>
+        <label class="escolha">Mostrar <select id="lg-l"></select></label>
+        <p id="lg-ln" class="suave"></p>
+        <div class="rola"><table id="lg-lt"><thead></thead><tbody></tbody></table></div>
+      </details>
+      <details class="modulo" id="mo-fontes">
+        <summary><h3>De onde vêm os dados</h3></summary>
+        <p class="suave">Temperatura: ERA5 até agosto de 2007, ajustado para ter a mesma distribuição da A735, e a própria estação daí em diante, com o ERA5 quando ela não transmitiu. Conferido com termômetros da região, ele acompanha bem o ano a ano desde 1961 e a média de cada década desde 1940.</p>
+        <p class="suave">Chuva: a média de até <span id="lg-np"></span> pluviômetros a menos de 45 km, de 1940 a 1997; o ERA5, de 1998 a agosto de 2007; e a A735 daí em diante, com o ERA5 nos buracos. O ERA5 não serve para a chuva antes de 1960: em 1945 ele dá mais que o dobro do que os pluviômetros mediram.</p>
+        <p class="suave">Valor com ≈ é estimativa do ERA5. Nas madrugadas mais frias ele pode errar 2 °C ou mais.</p>
+      </details>
+      </div>
     </section>
   </div>
 </section>
@@ -246,7 +296,7 @@
 
 <footer>
   <div class="largura">
-    <p>Medições: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">INMET, estação automática A735</a>, pela <a href="https://registry.opendata.aws/wis2-global-cache/" target="_blank" rel="noopener">rede WIS2 da OMM</a>. Previsões e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). <a href="documentacao.pdf" target="_blank" rel="noopener">Documentação (PDF)</a>. Versão 3.0<span id="rodape-gh" hidden>, com o <a href="https://github.com/" target="_blank" rel="noopener">código no GitHub</a></span>.</p>
+    <p>Medições: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">INMET, estação automática A735</a>, pela <a href="https://registry.opendata.aws/wis2-global-cache/" target="_blank" rel="noopener">rede WIS2 da OMM</a>. Previsões e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). <a href="documentacao.pdf" target="_blank" rel="noopener">Documentação (PDF)</a>. Versão 3.1<span id="rodape-gh" hidden>, com o <a href="https://github.com/" target="_blank" rel="noopener">código no GitHub</a></span>.</p>
   </div>
 </footer>
 
@@ -290,6 +340,42 @@
     <button type="button" class="botao" id="im-baixar">Baixar medições do período</button>
     <button type="button" class="botao" data-fecha>Fechar</button>
   </div>
+</dialog>
+
+<dialog id="passados" aria-labelledby="pa-t" closedby="any">
+  <div class="cabeca"><h2 id="pa-t">Alertas passados</h2><button type="button" class="fechar" data-fecha aria-label="Fechar">×</button></div>
+  <p id="pa-p">Carregando…</p>
+  <label class="escolha">Mostrar <select id="pa-nivel">
+    <option value="1">todos os níveis</option>
+    <option value="2">Alerta ou mais</option>
+    <option value="3">Alerta grave ou mais</option>
+    <option value="4">só Alerta extremo</option>
+  </select></label>
+  <div id="pa-lista"></div>
+  <p id="pa-n" class="nota" hidden></p>
+</dialog>
+
+<dialog id="notificar" aria-labelledby="no-t" closedby="any">
+  <div class="cabeca"><h2 id="no-t">Receber alertas</h2><button type="button" class="fechar" data-fecha aria-label="Fechar">×</button></div>
+  <p>Você recebe quando sai um alerta novo ou quando um deles sobe de nível, até 3 dias antes.</p>
+  <label class="escolha">A partir de <select id="no-nivel">
+    <option value="1">Aviso</option>
+    <option value="2" selected>Alerta</option>
+    <option value="3">Alerta grave</option>
+    <option value="4">Alerta extremo</option>
+  </select></label>
+  <h3>Neste navegador</h3>
+  <p>Com o site aberto numa aba, ele confere a cada 10 minutos. Instalado como aplicativo no Chrome ou no Edge, confere também fechado, umas duas vezes por dia.</p>
+  <div class="acoes">
+    <button type="button" class="botao forte" id="no-ligar">Ativar</button>
+    <button type="button" class="botao" id="no-desligar" hidden>Desativar</button>
+    <button type="button" class="botao" id="no-instalar" hidden>Instalar o site</button>
+  </div>
+  <p id="no-msg" class="recado" role="status"></p>
+  <h3>Na hora, com tudo fechado</h3>
+  <p>O robô também publica cada alerta num canal do ntfy, serviço gratuito e de código aberto, com aplicativo para Android e iPhone. Abra o canal e assine.</p>
+  <div class="acoes"><a class="botao" id="no-canal" href="https://ntfy.sh/a735-jose-bonifacio-2" target="_blank" rel="noopener">Abrir o canal no ntfy</a></div>
+  <p class="nota">O canal é aberto e qualquer um pode escrever nele: na dúvida, confira aqui. As notificações podem atrasar ou falhar. Para tempo severo, conte com a Defesa Civil: mande seu CEP por SMS para 40199.</p>
 </dialog>
 
 </body>

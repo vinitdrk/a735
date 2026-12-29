@@ -10,6 +10,7 @@ import { previsaoAberta } from './aberta.mjs';
 import { climatologia } from './clima.mjs';
 import { crivo } from './crivo.mjs';
 import { episodios } from './episodios.mjs';
+import { serieLonga } from './longa.mjs';
 import { diasGuardados } from './previsoes.mjs';
 import { previsaoPropria } from './propria.mjs';
 import { AGORA, aviso, impressao, lerJson } from './util.mjs';
@@ -186,7 +187,7 @@ export async function montar({ lista, hoje, eras, era5, normalEra, prox, rodadas
   const normal = (clima.completa || clima.medida).normal;
   let onda = null; // quando começou a onda de calor em curso
   try {
-    const { previsao, combinada } = await previsaoPropria({
+    const { previsao, combinada, alertas } = await previsaoPropria({
       meses,
       lista,
       hoje,
@@ -196,6 +197,7 @@ export async function montar({ lista, hoje, eras, era5, normalEra, prox, rodadas
       normal,
     });
     arquivos.previsao = await publicar('previsao', previsao);
+    if (alertas) arquivos.alertas = await publicar('alertas', alertas);
     const calor = previsao.avisos?.find((a) => a.tipo === 'calor' && a.jaFaz >= 3);
     if (calor && previsao.hoje === iso(hoje)) onda = iso(hoje - calor.jaFaz);
     const aberta = previsaoAberta(previsao, normal);
@@ -214,6 +216,12 @@ export async function montar({ lista, hoje, eras, era5, normalEra, prox, rodadas
   arquivos.obs = await publicarMedicoes(lista, era5?.horas || []);
   clima.episodios = episodios({ lista, extras: era5?.dias, eras, normal, hoje, onda });
   arquivos.estacao = await publicar('estacao', clima);
+  try {
+    const longa = await serieLonga({ lista, extras: era5?.dias, eras, completa: clima.completa, hoje });
+    if (longa) arquivos.longa = await publicar('longa', longa);
+  } catch (e) {
+    aviso(`série desde 1940: ${e.message}`);
+  }
 
   const codigo = await publicarCodigo();
   const indice = {

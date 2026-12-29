@@ -1,6 +1,6 @@
 # Validação A735
 
-Site que compara previsões do Open-Meteo com as medições da estação A735 do INMET (José Bonifácio, SP), mostra uma previsão própria que combina os modelos e a climatologia da estação. Um robô no GitHub Actions coleta os dados e publica o site sozinho. Ele é chamado de hora em hora, no minuto 42, mas o GitHub atrasa ou pula várias dessas chamadas. O repositório só guarda dados novos a cada 5 horas, para não crescer à toa.
+Site que compara previsões do Open-Meteo com as medições da estação A735 do INMET (José Bonifácio, SP), mostra uma previsão própria que combina os modelos, com alertas, e a climatologia do lugar desde 1940. Um robô no GitHub Actions coleta os dados e publica o site sozinho. Ele é chamado de hora em hora, no minuto 42, mas o GitHub atrasa ou pula várias dessas chamadas. O repositório só guarda dados novos a cada 5 horas, para não crescer à toa.
 
 ## No dia a dia
 
@@ -10,6 +10,7 @@ Site que compara previsões do Open-Meteo com as medições da estação A735 do
 - **Buracos da estação:** quando a própria estação não mede, o robô baixa o ERA5 todo dia, ajusta à A735 e completa as horas sem medição, com uns 6 dias de atraso. Quando a medição aparece, toma o lugar do ERA5. No site, a chave Completar com ERA5 desliga isso.
 - **Previsões:** nada a fazer. Para forçar uma coleta, abra Actions, Atualizar site, Run workflow.
 - **Previsão combinada:** a cada execução o robô junta os modelos numa previsão de máxima e mínima para 7 dias, ajusta pelo que ela costuma errar em dias com tempo parecido e anota em `dados/emitidas.json` o que publicou, para o site medir o acerto real dela. A de hoje ainda é corrigida com o que a estação já mediu, no robô e na página. Modelo com rodada de mais de 36 horas fica de fora até se atualizar.
+- **Alertas:** o robô anota em `dados/alertas.json` os que publica em cada dia, para a lista de alertas passados. Alerta novo, ou que sobe de nível, vai também para os canais abertos `a735-jose-bonifacio-1` a `-4` do [ntfy.sh](https://ntfy.sh/), um por nível. Não há senha nem conta. Para parar de publicar lá, apague o passo Publicar alerta novo no ntfy em `.github/workflows/robo.yml`.
 - **WeatherNext 3:** o Open-Meteo guarda só a rodada mais recente. O robô salva cada uma, e assim as antecedências de 1 a 7 dias vão se formando.
 
 ## Se algo falhar
@@ -27,9 +28,9 @@ Site que compara previsões do Open-Meteo com as medições da estação A735 do
 | Pasta | O que é |
 | --- | --- |
 | `site/` | A página: `index.html`, `estilo.css` e um arquivo em `js/` para cada parte (`validacao`, `previsao`, `climatologia`, `contas`, `dados`…). O robô usa alguns deles: `config` tem a estação, os modelos e as variáveis; `dodia` corrige a previsão de hoje com as medições; `estacao` e `bufr` leem as leituras transmitidas; `inmet` lê os CSVs. |
-| `robo/` | A coleta (`previsoes`, `observacoes`, `historico`, `era5`), a previsão combinada (`propria`, `combina`, `memoria`, `ajuste`, `margem`, `dodia`, `chuva`), os avisos, a climatologia e a montagem do site (`montar`). `robo.mjs` é o programa principal. |
+| `robo/` | A coleta (`previsoes`, `observacoes`, `historico`, `era5`), a previsão combinada (`propria`, `combina`, `memoria`, `ajuste`, `margem`, `dodia`, `chuva`), os alertas (`avisos`, `passados`, `notificar`), a climatologia (`clima`, `episodios`, `longa`) e a montagem do site (`montar`). `robo.mjs` é o programa principal. |
 | `testes/` | Testes das contas, do leitor do INMET e do robô inteiro. |
-| `dados/` | O que o robô guardou: medições por ano (`obs`), ERA5 por ano (`era5`) e previsões por dia (`dias`). Não apague. |
+| `dados/` | O que o robô guardou: medições por ano (`obs`), ERA5 por ano (`era5`), a série antiga desde 1940 (`longa`), previsões por dia (`dias`) e alertas publicados (`alertas.json`). Não apague. |
 | `inmet/` | Porta de entrada para CSVs do INMET, se faltarem horas. |
 
 ## Mexer no código

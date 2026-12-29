@@ -48,7 +48,7 @@ svg .s { fill: var(--suave); }
 
 <h1>A735: como o site funciona</h1>
 <p class="lide">Documentação do site que confere modelos de previsão do tempo contra a estação do INMET em José Bonifácio (SP) e publica uma previsão própria.</p>
-<p>Site: <a href="https://vinitdrk.github.io/a735/">vinitdrk.github.io/a735</a>. Código e dados: <a href="https://github.com/vinitdrk/a735">github.com/vinitdrk/a735</a>. Texto da versão 3.0, de 29 de dezembro de 2026. Os números de acerto são dessa data e mudam com o tempo; os atuais estão no site.</p>
+<p>Site: <a href="https://vinitdrk.github.io/a735/">vinitdrk.github.io/a735</a>. Código e dados: <a href="https://github.com/vinitdrk/a735">github.com/vinitdrk/a735</a>. Texto da versão 3.1, de 29 de dezembro de 2026. Os números de acerto são dessa data e mudam com o tempo; os atuais estão no site.</p>
 
 <ol class="sumario">
 <li><a href="#s1">1. O que o site responde</a></li>
@@ -58,7 +58,7 @@ svg .s { fill: var(--suave); }
 <li><a href="#s5">5. A previsão combinada</a></li>
 <li><a href="#s6">6. Chance de chuva</a></li>
 <li><a href="#s7">7. Alertas</a></li>
-<li><a href="#s8">8. Climatologia e episódios</a></li>
+<li><a href="#s8">8. Climatologia desde 1940</a></li>
 <li><a href="#s9">9. O robô e a manutenção</a></li>
 <li><a href="#s10">10. Arquivo para aplicativos</a></li>
 <li><a href="#s11">11. Limites conhecidos</a></li>
@@ -71,10 +71,10 @@ svg .s { fill: var(--suave); }
 <tbody>
 <tr><th>Validação</th><td>Qual modelo mais acerta aqui?</td><td>Ranking por variável, período e dias de antecedência, com curvas, erro por hora e por situação do tempo.</td></tr>
 <tr><th>Previsão</th><td>Como vai ser a semana?</td><td>Máxima, mínima e chance de chuva de 8 dias, com margem de erro, alertas e o que cada modelo prevê.</td></tr>
-<tr><th>Climatologia</th><td>Isto é normal?</td><td>Médias de cada mês, desvio de cada ano e os maiores episódios desde 2007.</td></tr>
+<tr><th>Climatologia</th><td>Isto é normal?</td><td>Médias de cada mês, extremos da estação e a série desde 1940: anomalia de cada ano, tendência, eventos históricos, frentes frias e recordes.</td></tr>
 </tbody>
 </table>
-<p>Os ajustes ficam no endereço da página, então um link abre sempre a mesma comparação. O site também abre sem internet, com os últimos dados baixados.</p>
+<p>As partes de cada aba abrem e fecham com um clique, e o navegador lembra como ficaram. Os ajustes da Validação ficam no endereço da página, então um link abre sempre a mesma comparação. O site também abre sem internet, com os últimos dados baixados.</p>
 
 <h2 id="s2">2. De onde vêm os dados</h2>
 <h3>Medições</h3>
@@ -164,9 +164,9 @@ svg .s { fill: var(--suave); }
 
 <h2 id="s7">7. Alertas</h2>
 <div class="aviso"><p><b>Os alertas são automáticos e não oficiais.</b> Para tempo severo, valem os avisos do INMET e da Defesa Civil.</p></div>
-<p>Um alerta sai quando os modelos, juntos, chegam a um dos valores abaixo. A cor mede o quanto o valor foge do comum em José Bonifácio. Nada é arredondado: 6,9 °C acima do normal ainda é laranja no calor.</p>
+<p>Um alerta sai quando os modelos, juntos, chegam a um dos valores abaixo. O nível mede o quanto o valor foge do comum em José Bonifácio. Os nomes são os mesmos do aplicativo Signal. A conta usa os valores como aparecem na página, com uma casa: 37,2 °C contra um normal de 32,2 são 5,0 °C acima, e já contam.</p>
 <table class="n">
-<thead><tr><th>Alerta</th><th class="cor" style="--c:#eab308">Amarelo</th><th class="cor" style="--c:#ea6a0f">Laranja</th><th class="cor" style="--c:#cf2230">Vermelho</th><th class="cor" style="--c:#8133c4">Roxo</th></tr></thead>
+<thead><tr><th>Tipo</th><th class="cor" style="--c:#eab308">Aviso</th><th class="cor" style="--c:#ea6a0f">Alerta</th><th class="cor" style="--c:#cf2230">Alerta grave</th><th class="cor" style="--c:#8133c4">Alerta extremo</th></tr></thead>
 <tbody>
 <tr><th>Calor: máxima acima do normal</th><td>5 °C</td><td>6 °C</td><td>7 °C</td><td>8 °C</td></tr>
 <tr><th>Frio: mínima abaixo do normal</th><td>5 °C</td><td>8 °C</td><td>10 °C</td><td>13 °C</td></tr>
@@ -182,20 +182,34 @@ svg .s { fill: var(--suave); }
 </table>
 <h3>Regras de cada um</h3>
 <ul>
-<li><b>Calor, frio, geada, queda e subida</b> usam a previsão combinada. A duração também define a cor do calor: 3 dias é laranja, 6 é vermelho, como nos avisos do INMET.</li>
+<li><b>Calor, frio, geada, queda e subida</b> usam a previsão combinada. A duração também define o nível do calor: 3 dias é Alerta, e 6, Alerta grave, como nos avisos do INMET.</li>
 <li><b>Onda de calor</b> segue a definição de Huth: a média do período fica 5 °C ou mais acima do normal, e nenhum dia abaixo de 2,6 °C. Uma trégua curta não zera a conta. O INMET pede cinco dias consecutivos, então o alerta do site pode sair antes ou mais grave.</li>
-<li><b>Chuva</b> pede um terço dos modelos. A de vários dias vira um alerta só, mesmo com dia seco no meio, com a cor mais grave entre a soma e o pior dia.</li>
+<li><b>Fim da onda de calor.</b> Depois do último dia no limite, o alerta não some: desce de nível até a máxima ficar a menos de 2,6 °C do normal. É Alerta com 4 °C ou mais acima e Aviso no resto.</li>
+<li><b>Chuva</b> pede um terço dos modelos. A de vários dias vira um alerta só, mesmo com dia seco no meio, com o nível mais grave entre a soma e o pior dia.</li>
 <li><b>Temporal</b> pede chuva em metade dos modelos e rajada mediana acima do limite.</li>
 <li><b>Granizo</b> não tem alerta: os modelos daqui não o preveem, e a estação não o mede.</li>
 </ul>
 <h3>Quanto eles acertam</h3>
-<p>A mesma regra foi aplicada às previsões guardadas desde 2024. A tabela mostra quantos alertas teriam saído com 1 e com 5 dias de antecedência e quantos se confirmaram, com todas as cores juntas.</p>
+<p>A mesma regra foi aplicada às previsões guardadas desde 2024. A tabela mostra quantos alertas teriam saído com 1 e com 5 dias de antecedência e quantos se confirmaram, com todos os níveis juntos.</p>
 <!--TABELA_ALERTAS-->
 <p>O temporal acerta menos porque só conta o que atinge a estação: um que passa a poucos quilômetros vira alarme falso. Ele é reconhecido por rajada de 50 km/h ou por queda de 4 °C em uma hora, com umidade de 80% e rajada de 30 km/h. Com o pluviômetro funcionando, choveu em 84% das vezes em que esse conjunto apareceu.</p>
+<h3>Em vigor, previstos e passados</h3>
+<p>A página separa os alertas em vigor hoje dos que ainda vão começar, com a bolinha vazada e em quantos dias começam. O botão <b>Alertas passados</b> lista os dos últimos 12 meses, com quantos dias antes cada um saiu e o que a estação mediu. O robô anota os alertas que publica desde 29 de dezembro de 2026. Os anteriores foram refeitos com as previsões guardadas de cada dia.</p>
+<h3>Notificações</h3>
+<p>O botão <b>Receber alertas</b> dá dois caminhos. Nos dois, chega alerta novo ou que subiu de nível, a partir do nível escolhido e no máximo 3 dias antes de começar.</p>
+<table class="quebra">
+<thead><tr><th>Caminho</th><th>Quando confere</th><th>Onde funciona</th></tr></thead>
+<tbody>
+<tr><th>No navegador</th><td>A cada 10 minutos com o site aberto numa aba. Instalado como aplicativo, também fechado, até duas vezes por dia, quando o navegador decidir</td><td>Aba aberta: quase todos. Fechado: Chrome e Edge</td></tr>
+<tr><th>Canal do ntfy</th><td>Na hora em que o robô publica</td><td>Aplicativo ntfy (Android e iPhone) ou navegador</td></tr>
+</tbody>
+</table>
+<p>Um site sem servidor próprio não consegue acordar o navegador na hora, e por isso existe o segundo caminho. O <a href="https://ntfy.sh/">ntfy.sh</a> é um serviço gratuito e de código aberto. Os canais <code>a735-jose-bonifacio-1</code> a <code>-4</code> são abertos, e qualquer um pode escrever neles: na dúvida, vale o que está no site. Nenhum dos dois serve como único aviso de perigo. Para isso, a Defesa Civil manda SMS a quem envia o CEP para 40199.</p>
 
-<h2 id="s8">8. Climatologia e episódios</h2>
+<h2 id="s8">8. Climatologia desde 1940</h2>
+<h3>Os anos da estação</h3>
 <p>O normal de cada mês é a média de todos os meses completos desde 2007, com 25 dias ou mais, e não os 30 anos que a Organização Meteorológica Mundial recomenda. A fonte "ERA5, 1991 a 2020" mostra a média de 30 anos no mesmo ponto.</p>
-<p>A lista <b>Extremos e episódios</b> traz os 10 maiores de cada tipo. As que aceitam ERA5 dizem quantos dias vieram dele:</p>
+<p>A lista <b>Extremos da A735, desde 2007</b> traz os 10 maiores de cada tipo. As que aceitam ERA5 dizem quantos dias vieram dele:</p>
 <table class="quebra">
 <thead><tr><th>Lista</th><th>Critério</th><th>Usa ERA5?</th></tr></thead>
 <tbody>
@@ -208,13 +222,40 @@ svg .s { fill: var(--suave); }
 </tbody>
 </table>
 <!--TABELA_EPISODIOS-->
+<h3>A série desde 1940</h3>
+<p>Junta a melhor fonte de cada época. O desvio de cada ano é contra o normal de 1991 a 2020, o padrão da Organização Meteorológica Mundial.</p>
+<table class="quebra">
+<thead><tr><th>Período</th><th>Temperatura</th><th>Chuva</th></tr></thead>
+<tbody>
+<tr><th>1940 a 1997</th><td>ERA5 de 25 km, ajustado à A735</td><td>Média de até 24 pluviômetros a menos de 45 km</td></tr>
+<tr><th>1998 a agosto de 2007</th><td>ERA5 de 25 km, ajustado à A735</td><td>ERA5</td></tr>
+<tr><th>Setembro de 2007 em diante</th><td>A735, com o ERA5 nos buracos</td><td>A735, com o ERA5 nos buracos</td></tr>
+</tbody>
+</table>
+<p>O ajuste leva cada valor do ERA5 à mesma posição na distribuição da estação, mês a mês, com os dias de 2007 a 2019 que têm os dois. O ERA5 de 9 km foi descartado para os anos antigos: entre 1950 e 1978 ele dá saltos de 1 °C ou mais contra o de 25 km e contra as estações da região.</p>
+<figure>
+<!--GRAFICO_ANOS-->
+<figcaption>Desvio da temperatura média de cada ano, em °C. Barra forte: a maior parte do ano medida na A735; clara: ERA5. A linha é a tendência dos últimos 40 anos, e a faixa, onde devem cair 8 de cada 10 anos até 2035.</figcaption>
+</figure>
+<!--TABELA_DECADAS-->
+<h3>Dá para confiar?</h3>
+<ul>
+<li><b>Temperatura:</b> contra 16 estações a até 310 km daqui, no arquivo mensal da NOAA, a série tem correlação de 0,95 no ano a ano desde 1961 e a mesma tendência: 0,31 °C por década, contra 0,32 das estações. Antes de 1961 há poucos termômetros por perto. A média de cada década combina com eles, mas o valor de um ano sozinho é incerto.</li>
+<li><b>Chuva:</b> o ERA5 não serve para antes de 1960. Nos anos 1940 ele dá 48% mais água que os pluviômetros, e os anos nem sobem e descem juntos. Usá-lo mostraria uma seca de longo prazo que não houve.</li>
+<li><b>Recordes:</b> valor com ≈ é estimativa do ERA5. Nas madrugadas mais frias, pode errar 2 °C ou mais. A mais fria, 18 de julho de 1975, é a da Geada Negra, o que mostra que ao menos a ordem está certa.</li>
+</ul>
+<h3>Tendência e projeção</h3>
+<p>Na temperatura, a projeção estica a reta dos últimos 40 anos. Refeita como se fosse cada ano de 1991 a 2020, ela errou a média dos 10 anos seguintes por 0,13 °C. Repetir a média dos últimos 15 anos erraria 0,44 °C, e a dos últimos 30, 0,67 °C. A projeção supõe que o ritmo continue, e um ano isolado pode fugir bastante dela.</p>
+<p>Na chuva não há tendência clara desde 1940: 6 mm a menos por década, com margem de 23. Os últimos 15 anos foram secos, mas esticar essa queda errou mais, no passado, do que repetir a média recente. É a média que o site projeta.</p>
+<h3>Frentes frias</h3>
+<p>Conta como frente o dia em que o vento médio vira de norte para sul e, até o dia seguinte, a temperatura média cai 1 °C ou mais e a pressão sobe 1 hPa ou mais. É o tipo de critério usado em estudos com reanálise. Dá 16 frentes por ano, com 1, 4, 6 e 5 no verão, outono, inverno e primavera. No sul de Minas, um estudo com cartas sinóticas achou 17: 1, 4, 7 e 5. O número não mudou de forma clara desde 1960.</p>
 
 <h2 id="s9">9. O robô e a manutenção</h2>
 <figure>
 <svg viewBox="0 0 640 118" role="img" aria-label="Fluxo: as fontes alimentam o robô no GitHub Actions, que guarda os dados no repositório e publica o site, lido pelo navegador e pelo aplicativo Signal.">
 <g fill="#f2f4f4"><rect x="0" y="4" width="148" height="110" rx="8"/><rect x="190" y="4" width="180" height="110" rx="8"/><rect x="412" y="4" width="228" height="50" rx="8"/><rect x="412" y="64" width="228" height="50" rx="8"/></g>
 <g font-size="13" font-weight="600"><text x="12" y="26">Fontes</text><text x="202" y="26">Robô (GitHub Actions)</text><text x="424" y="26">Repositório</text><text x="424" y="86">Site (GitHub Pages)</text></g>
-<g font-size="11.5" class="s"><text class="s" x="12" y="48">INMET, pela WIS2</text><text class="s" x="12" y="66">Open-Meteo: previsões</text><text class="s" x="12" y="84">Open-Meteo: ERA5</text><text class="s" x="202" y="48">coleta e filtra</text><text class="s" x="202" y="66">combina e corrige</text><text class="s" x="202" y="84">calcula alertas e episódios</text><text class="s" x="202" y="102">monta as páginas</text><text class="s" x="424" y="43">previsões e medições guardadas</text><text class="s" x="424" y="103">navegador e aplicativo Signal</text></g>
+<g font-size="11.5" class="s"><text class="s" x="12" y="48">INMET, pela WIS2</text><text class="s" x="12" y="66">Open-Meteo: previsões</text><text class="s" x="12" y="84">Open-Meteo: ERA5</text><text class="s" x="202" y="48">coleta e filtra</text><text class="s" x="202" y="66">combina e corrige</text><text class="s" x="202" y="84">calcula alertas e episódios</text><text class="s" x="202" y="102">monta as páginas</text><text class="s" x="424" y="43">previsões e medições guardadas</text><text class="s" x="424" y="103">navegador, Signal e ntfy</text></g>
 <g stroke="#59626a" stroke-width="1.6" fill="none"><path d="M152 59h32M374 29h32M374 89h32"/><path d="m179 54 6 5-6 5M401 24l6 5-6 5M401 84l6 5-6 5"/></g>
 </svg>
 <figcaption>O caminho dos dados. Não há servidor próprio nem chave de acesso: tudo roda no GitHub.</figcaption>
@@ -236,6 +277,8 @@ svg .s { fill: var(--suave); }
 <tr><td><code>dados/dias</code></td><td>Previsões guardadas, um arquivo por dia</td></tr>
 <tr><td><code>dados/obs</code></td><td>Medições da estação, um arquivo por ano</td></tr>
 <tr><td><code>dados/era5</code></td><td>ERA5 no ponto da estação</td></tr>
+<tr><td><code>dados/longa</code></td><td>ERA5 por dia de 1940 a 2019 e pluviômetros de 1940 a 1997. Não mudam mais</td></tr>
+<tr><td><code>dados/alertas.json</code></td><td>Os alertas publicados em cada dia</td></tr>
 <tr><td><code>dados/emitidas.json</code></td><td>O que o site publicou como previsão, para conferir depois</td></tr>
 <tr><td><code>robo</code></td><td>Coleta e contas, em Node.js, sem bibliotecas externas</td></tr>
 <tr><td><code>site</code></td><td>A página: HTML, CSS e JavaScript, sem framework</td></tr>
@@ -252,7 +295,7 @@ svg .s { fill: var(--suave); }
 <tr><td><code>formato</code></td><td>Hoje, 1. Só muda se um campo mudar de nome ou de sentido</td></tr>
 <tr><td><code>atualizada</code></td><td>Data e hora da coleta, em UTC</td></tr>
 <tr><td><code>dias[]</code></td><td><code>dia</code>, <code>max</code>, <code>min</code>, <code>faixaMax</code>, <code>faixaMin</code>, <code>normalMax</code>, <code>normalMin</code>, <code>chanceDeChuva</code> (%), <code>mm</code>. Hoje traz também <code>medidoAte</code>, a hora da última medição usada</td></tr>
-<tr><td><code>avisos[]</code></td><td><code>tipo</code>, <code>nivel</code> (1 a 4), <code>cor</code>, <code>titulo</code>, <code>de</code>, <code>ate</code>, <code>pico</code>, <code>texto</code>, <code>acerto</code></td></tr>
+<tr><td><code>avisos[]</code></td><td><code>tipo</code>, <code>nivel</code> (1 a 4), <code>nome</code>, <code>cor</code>, <code>titulo</code>, <code>de</code>, <code>ate</code>, <code>pico</code>, <code>texto</code>, <code>acerto</code></td></tr>
 </tbody>
 </table>
 <p>Quem lê deve conferir <code>atualizada</code> e ignorar arquivos com mais de um dia.</p>
@@ -271,6 +314,11 @@ svg .s { fill: var(--suave); }
 <li>Medições: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735">INMET, estação A735</a>, pela <a href="https://registry.opendata.aws/wis2-global-cache/">rede WIS2 da OMM</a>.</li>
 <li>Previsões arquivadas e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api">Open-Meteo</a> (CC BY 4.0).</li>
 <li>Onda de calor: Huth, Kyselý e Pokorná (2000), usada também por Meehl e Tebaldi (2004). Resumo em <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5584545/table/T1">PMC5584545, tabela 1</a>.</li>
+<li>ERA5 desde 1940: <a href="https://www.ecmwf.int/node/28725">ECMWF, 2023</a>, e a <a href="https://repository.library.noaa.gov/view/noaa/68132">avaliação da extensão até 1940</a>.</li>
+<li>Pluviômetros de 1940 a 1997 e termômetros da região: GHCN-Daily e GHCN-Monthly, da NOAA (domínio público).</li>
+<li>Frentes frias: critério de <a href="https://sbgf.org.br/revista/index.php/rbgf/article/download/1517/660">Rodrigues e outros, 2004</a>; contagem no sul de Minas, <a href="https://ojs.ufgd.edu.br/rbclima/article/download/16664/10006/63158">Revista Brasileira de Climatologia</a>.</li>
+<li>Projeção pela tendência e pela média recente: <a href="https://efis.psc.mo.gov/Document/Display/165163">Livezey e outros, 2007</a>.</li>
+<li>Eventos históricos: a fonte de cada um está no site, ao lado do texto.</li>
 <li>Critério do INMET: <a href="https://portal.inmet.gov.br/noticias/onda-de-calor-em-areas-do-centro-sul-do-pais-persiste-ate-sabado-8">cinco dias seguidos com 5 °C acima da média</a>.</li>
 <li>Viés e peso que esquecem aos poucos: <a href="https://nomads.ncep.noaa.gov/txt_descriptions/BLEND_txt.html">National Blend of Models</a>, da NOAA.</li>
 <li>Correção com as medições do dia: <a href="https://arxiv.org/abs/1910.05101">RAFT</a>, testada com previsões do Met Office.</li>

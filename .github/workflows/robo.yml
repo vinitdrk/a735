@@ -35,6 +35,9 @@ jobs:
         run: npm test
       - name: Coletar previsões e montar o site
         run: node robo/robo.mjs
+      - name: Ver se há alerta novo para notificar
+        run: node robo/notificar.mjs separar
+        continue-on-error: true
       # o site muda a cada execução; o repositório, só a cada 5 horas, para não crescer à toa
       - name: Guardar os dados no repositório
         run: |
@@ -56,3 +59,7 @@ jobs:
           path: _site
       - id: pages
         uses: actions/deploy-pages@v5
+      # só depois de publicar: a notificação leva ao site
+      - name: Publicar alerta novo no ntfy
+        run: node robo/notificar.mjs enviar
+        continue-on-error: true

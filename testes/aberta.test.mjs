@@ -62,7 +62,7 @@ test('o arquivo para outros aplicativos leva datas, textos e níveis prontos', (
   });
   assert.equal(avisos.length, 2, 'tipo sem texto não sai');
   assert.match(avisos[1].texto, /5 de 11 modelos somam 80.mm ou mais em 2 dias\. O mais chuvoso deve ser o dia 30\./);
-  assert.equal(avisos[1].acerto, 'Avisos assim acertam cerca de 50% das vezes.');
+  assert.equal(avisos[1].acerto, 'Alertas assim acertam cerca de 50% das vezes.');
   const { de, ate, nivel, cor, titulo, texto } = avisos[0];
   assert.deepEqual([de, ate, nivel, cor, titulo], ['2026-12-29', '2026-12-30', 2, 'laranja', 'Onda de calor']);
   assert.match(texto, /10 de 13 modelos/);

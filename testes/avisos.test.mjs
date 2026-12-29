@@ -53,6 +53,33 @@ test('trégua prevista fica dentro do mesmo aviso', () => {
   );
 });
 
+test('a cor desce aos poucos no fim da onda, em vez de sumir', () => {
+  // 29/12/2026: 37,17 contra 32,23 aparece como 37,2 e 32,2, ou seja, 5,0 °C acima, e ainda é da onda
+  const max = [37.7, 38.2, 37.17, 36.7, 34.8, 36.2, 36, 35.3];
+  const normal = [32.23, 20];
+  const dias = Object.fromEntries(max.map((x, k) => [k, { max: x, normal, maximas: [x, x + 1] }]));
+  const lista = so(rodar(dias, { '-1': 35, '-2': 37, '-3': 38.5 }), 'calor');
+  assert.deepEqual(
+    lista.map((a) => [a.de, a.ate, a.nivel, a.pico, Boolean(a.depois)]),
+    [
+      [0, 2, 3, 1, false],
+      [3, 3, 2, 3, true],
+      [4, 7, 1, 5, true],
+    ],
+  );
+  assert.deepEqual([lista[1].quantos, lista[1].total], [1, 2], 'quantos modelos ainda põem o dia na onda');
+});
+
+test('dia ameno encerra o alerta, e onda curta não deixa sobra', () => {
+  const quente = { max: 38 };
+  const depois = (dias) =>
+    so(rodar(dias), 'calor')
+      .filter((a) => a.depois)
+      .map((a) => [a.de, a.ate]);
+  assert.deepEqual(depois({ 0: quente, 1: quente, 2: quente, 3: { max: 35 }, 4: { max: 33 }, 5: { max: 36 } }), [[3, 3]]);
+  assert.deepEqual(depois({ 0: quente, 1: quente, 2: { max: 36 } }), []);
+});
+
 test('falha da estação ontem não zera a onda', () => {
   const [onda] = so(rodar({ 0: { max: 38 }, 1: { max: 38 } }, { '-3': 38, '-2': 38, '-1': NaN }, { '-1': 37.5 }), 'calor');
   assert.deepEqual([onda.dias, onda.jaFaz], [5, 3]);

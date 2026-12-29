@@ -1,4 +1,4 @@
-// previsao.json: a previsão e os avisos num endereço fixo, com os textos prontos, para outros aplicativos lerem.
+// previsao.json: a previsão e os alertas num endereço fixo, com os textos prontos, para outros aplicativos lerem.
 // O Signal usa este arquivo. Mudar o nome ou o sentido de um campo exige outro número em "formato"; campo novo, não.
 import { arredondarChance, escreverAviso } from '../site/js/avisos.js';
 import { ESTACAO, VERSAO } from '../site/js/config.js';
@@ -41,10 +41,11 @@ export function previsaoAberta(previsao, normal) {
     if (!de || !ate || !pico?.max || !pico.min) return [];
     const texto = escreverAviso(a, { dia: +pico.dia.slice(8), max: pico.max.v, min: pico.min.v }, normalDe(pico.dia));
     if (!texto) return [];
-    const { titulo, nivel, cor } = texto;
+    const { titulo, nivel, nome, cor } = texto;
     return {
       tipo: a.tipo,
       nivel,
+      nome,
       cor,
       titulo,
       de: de.dia,
@@ -61,7 +62,7 @@ export function previsaoAberta(previsao, normal) {
     local: { nome: 'José Bonifácio, SP', estacao: ESTACAO.codigo, lat: ESTACAO.lat, lon: ESTACAO.lon },
     fonte: `${ENDERECO}#previsao`,
     creditos: 'INMET e Open-Meteo (CC BY 4.0)',
-    nota: 'Previsão e avisos automáticos, não oficiais. Para tempo severo, consulte o INMET e a Defesa Civil.',
+    nota: 'Previsão e alertas automáticos, não oficiais. Para tempo severo, consulte o INMET e a Defesa Civil.',
     dias,
     avisos,
   };

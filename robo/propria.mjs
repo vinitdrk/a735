@@ -8,6 +8,7 @@ import { CHOVE, calibrar, choveu, choveuForte, errosNaChuva, ponderar } from './
 import { combinar } from './combina.mjs';
 import { RESUMOS, resumirDia } from './dia.mjs';
 import { receitaDoDia } from './dodia.mjs';
+import { alertasPassados } from './passados.mjs';
 import { RODADA_VELHA } from './previsoes.mjs';
 import { AGORA, AGORA_H, gravar, lerJson } from './util.mjs';
 
@@ -130,6 +131,16 @@ export function temporalMedido(lista, nd) {
   return dias.map(({ horas, houve }) => (horas >= 20 ? houve : null));
 }
 
+/** Rajada mais forte de cada dia, em km/h. */
+function rajadaMedida(lista, nd) {
+  const saida = vazia(nd);
+  for (const [hora, r] of lista) {
+    const dia = diaDe(hora - 1) - D0;
+    if (dia >= 0 && dia < nd && existe(r[COL.rajada])) saida[dia] = Math.max(saida[dia] || 0, r[COL.rajada] * 3.6);
+  }
+  return saida;
+}
+
 /** Quantos modelos preveem chuva, de quantos, os milímetros da mediana ponderada e a chance de chover, em %. */
 function resumoDaChuva(mm, { mediana }, chance) {
   const valores = SEM_CONJUNTO.map((m) => mm[m]).filter(existe);
@@ -160,7 +171,7 @@ function anotar(livro, proximas, hoje) {
  * @param meses previsões por variável e mês: { temperature_2m: { '2026-12': { d: { modelo: { antecedência: [...] } } } } }
  * @param prox o que cada modelo prevê para hoje e os próximos 7 dias
  * @param normal [máxima, mínima] de cada mês do ano
- * @returns {{previsao: object, combinada: object}} a página Previsão e as séries para o ranking
+ * @returns {{previsao: object, combinada: object, alertas: object}} a página Previsão, as séries para o ranking e os alertas passados
  */
 export async function previsaoPropria({ meses, lista, hoje, era5, prox, rodadas, normal }) {
   const nd = hoje - D0;
@@ -252,6 +263,7 @@ export async function previsaoPropria({ meses, lista, hoje, era5, prox, rodadas,
     mm: chuva,
     mmEra: era?.chuva,
     temporal: temporalMedido(lista, nd),
+    rajada: rajadaMedida(lista, nd),
     normal: normalDe,
   };
 
@@ -277,5 +289,8 @@ export async function previsaoPropria({ meses, lista, hoje, era5, prox, rodadas,
   const publicada = temNova ? atual : await lerJson(ULTIMA, atual);
   if (publicada.hoje === iso(hoje) && publicada.dodia) publicada.dodia.horas = dodia.horas;
   const desde = Object.values(livro.max).flatMap(Object.keys).sort()[0] ?? null;
-  return { previsao: { ...publicada, erro: R.erro, desde }, combinada: { d0: D0, serie: R.serie } };
+  const alertas = normal
+    ? await alertasPassados({ hoje, d0: D0, nd, passado, real: acontecido, agora: temNova ? atual.avisos : null })
+    : null;
+  return { previsao: { ...publicada, erro: R.erro, desde }, combinada: { d0: D0, serie: R.serie }, alertas };
 }

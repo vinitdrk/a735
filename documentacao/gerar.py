@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright
 
 raiz = pathlib.Path(__file__).resolve().parent.parent
 ler = lambda nome: json.load(open(glob.glob(f'{raiz}/_site/dados/{nome}.*.json')[0]))
-erro, episodios = ler('previsao')['erro'], ler('estacao')['episodios']
+erro, episodios, longa = ler('previsao')['erro'], ler('estacao')['episodios'], ler('longa')
 # arredonda 1,15 para 1,2, como o site
 br = lambda x, casas=1: str(Decimal(str(x)).quantize(Decimal(1).scaleb(-casas), ROUND_HALF_UP)).replace('.', ',').replace('-', '−')
 data = lambda s: '/'.join(reversed(s.split('-')))
@@ -45,18 +45,45 @@ def erros():
 
 def alertas():
     # avisos e confirmados com 1 e 5 dias de antecedência, da conferir() de robo/avisos.mjs, em 29/12/2026
-    placar = [('Subida', 60, 56, 40, 32), ('Queda', 47, 42, 38, 30), ('Ar seco', 24, 21, 36, 19), ('Frio', 55, 43, 40, 31), ('Calor', 25, 18, 22, 16), ('Chuva forte', 34, 16, 37, 18), ('Temporal', 28, 9, 31, 9), ('Geada', 5, 4, 4, 2)]
+    placar = [('Subida', 62, 56, 40, 32), ('Queda', 47, 42, 38, 31), ('Ar seco', 24, 21, 36, 19), ('Frio', 55, 44, 40, 32), ('Calor', 26, 19, 26, 18), ('Chuva forte', 34, 16, 37, 18), ('Temporal', 28, 9, 31, 9), ('Geada', 5, 4, 4, 2)]
     pct = lambda a, c: f'{c} de {a} ({round(100 * c / a)}%)' if a >= 10 else f'{c} de {a}'
     return tabela(['Alerta', '1 dia antes', '5 dias antes'], [[n, pct(a, b), pct(c, d)] for n, a, b, c, d in placar]) + '<p>A chuva acumulada foi medida à parte: das 172 rodadas com alerta, 100 se confirmaram (58%).</p>'
 
 
 def ondas():
-    linhas = [[f'{data(o["de"])} a {data(o["ate"])}' + (' (em curso)' if o.get('emCurso') else ''), o['dias'], br(o['valor']) + ' °C', '+' + br(o['desvio']) + ' °C', o['doEra'] or '–'] for o in episodios['calor'][:6]]
+    pico = lambda o: f'≈ {br(o["valor"], 0)} °C' if o.get('estimado') else br(o['valor']) + ' °C'
+    linhas = [[f'{data(o["de"])} a {data(o["ate"])}' + (' (em curso)' if o.get('emCurso') else ''), o['dias'], pico(o), '+' + br(o['desvio']) + ' °C', o['doEra'] or '–'] for o in episodios['calor'][:6]]
     return '<h3>As maiores ondas de calor</h3>' + tabela(['Período', 'Dias', 'Maior máxima', 'Desvio médio', 'Dias do ERA5'], linhas)
 
 
+def anomalias():
+    anos, t, x0, largura, y0, altura = longa['anos'], longa['tendencia']['med'], 34, 596, 10, 150
+    alto, baixo, de, n = 2, -3, longa['de'], 96
+    x = lambda ano: x0 + largura * (ano - de + .5) / n
+    y = lambda v: y0 + altura * (alto - v) / (alto - baixo)
+    partes = [f'<path d="M{x0} {y(v):.1f}h{largura}" stroke="{"#59626a" if v == 0 else "#dfe3e5"}"/><text class="s" x="{x0 - 7}" y="{y(v) + 4:.1f}" font-size="11" text-anchor="end">{br(v, 0)}</text>' for v in range(baixo, alto + 1)]
+    partes += [f'<text class="s" x="{x(a):.1f}" y="{y0 + altura + 16}" font-size="11" text-anchor="middle">{a}</text>' for a in range(1940, 2031, 10)]
+    faixa = [(x(a), y(c)) for a, _, _, c in t['futuro']] + [(x(a), y(b)) for a, _, b, _ in reversed(t['futuro'])]
+    partes.append(f'<path d="M{" L".join(f"{a:.1f} {b:.1f}" for a, b in faixa)}Z" fill="#15181b" opacity=".13"/>')
+    for ano, A in anos.items():
+        v = A['med']
+        partes.append(f'<rect x="{x(int(ano)) - 2.2:.1f}" y="{min(y(0), y(v)):.1f}" width="4.4" height="{max(.6, abs(y(v) - y(0))):.1f}" fill="{"#d95a17" if v >= 0 else "#1f6fcb"}" opacity="{.35 if A.get("parcial") else 1 if A["fonte"] == "a735" else .55}"/>')
+    partes.append(f'<path d="M{x(t["desde"]):.1f} {y(t["linha"][0]):.1f}L{x(t["ate"]):.1f} {y(t["linha"][1]):.1f}" stroke="#15181b" stroke-width="2"/>')
+    partes.append(f'<path d="M{x(t["ate"]):.1f} {y(t["linha"][1]):.1f}L{x(t["futuro"][-1][0]):.1f} {y(t["futuro"][-1][1]):.1f}" stroke="#15181b" stroke-width="2" stroke-dasharray="4 3"/>')
+    return f'<svg viewBox="0 0 640 182" role="img" aria-label="Desvio da temperatura média de cada ano desde 1940, com a tendência e a projeção até 2035">{"".join(partes)}</svg>'
+
+
+def decadas():
+    linhas = []
+    for d in range(1940, 2030, 10):
+        lista = [A for a, A in longa['anos'].items() if d <= int(a) < d + 10 and not A.get('parcial')]
+        m = lambda v: sum(A[v] for A in lista) / len(lista)
+        linhas.append([str(d) if len(lista) == 10 else f'{d} a {d + len(lista) - 1}', br(longa['normal'][0] + m('max')) + ' °C', br(longa['normal'][1] + m('min')) + ' °C', f'{round(m("mm")):,}'.replace(',', '.') + ' mm', round(m('quentes')), round(m('frias')), round(m('frentes'))])
+    return tabela(['Década', 'Máxima', 'Mínima', 'Chuva no ano', 'Dias ≥ 35 °C', 'Madrugadas ≤ 10 °C', 'Frentes'], linhas)
+
+
 html = (raiz / 'documentacao/documentacao.html').read_text()
-for marca, conteudo in (('GRAFICO', grafico()), ('TABELA_ERRO', erros()), ('TABELA_ALERTAS', alertas()), ('TABELA_EPISODIOS', ondas())):
+for marca, conteudo in (('GRAFICO', grafico()), ('TABELA_ERRO', erros()), ('TABELA_ALERTAS', alertas()), ('TABELA_EPISODIOS', ondas()), ('GRAFICO_ANOS', anomalias()), ('TABELA_DECADAS', decadas())):
     assert html.count(f'<!--{marca}-->') == 1
     html = html.replace(f'<!--{marca}-->', conteudo)
 pronto = raiz / 'documentacao/pronto.html'
