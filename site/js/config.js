@@ -1,6 +1,6 @@
 // O que o site e o robô precisam saber em comum: a estação, os modelos e as variáveis.
 
-export const VERSAO = '2.2.2';
+export const VERSAO = '2.3';
 /** Formato dos arquivos em dados/. Se o robô publicar outro, a página aberta se recarrega. */
 export const FORMATO = 3;
 
@@ -24,6 +24,7 @@ export const MODELOS = [
   { id: 'gfs_seamless', nome: 'GFS', origem: 'NOAA' },
   { id: 'ncep_aigfs025', nome: 'AIGFS', origem: 'NOAA, IA' },
   { id: 'icon_seamless', nome: 'ICON', origem: 'DWD, Alemanha' },
+  { id: 'dwd_aicon_global_native', nome: 'AICON', origem: 'DWD, IA' },
   { id: 'ukmo_seamless', nome: 'UKMO', origem: 'Met Office' },
   { id: 'gem_seamless', nome: 'GEM', origem: 'Canadá' },
   { id: 'meteofrance_seamless', nome: 'ARPEGE', origem: 'Météo-France' },

@@ -78,6 +78,36 @@ test('a combinada não olha o futuro e dá mais peso a quem erra menos', () => {
   }
 });
 
+test('modelo de rodada curta pesa pela antecedência mais próxima que ele tem', () => {
+  const nd = 120;
+  const real = new Float32Array(nd).fill(30);
+  const nomes = ['a', 'b', 'c', 'd', 'curto'];
+  // o curto acerta quase tudo no próprio dia, erra muito com 1 dia e não tem previsões com 2
+  const erroDe = (m, l) => (m === 'curto' ? [0.3, 3][l] : 1);
+  const F = Array.from({ length: 8 }, (_, l) =>
+    Object.fromEntries(
+      nomes.filter((m) => m !== 'curto' || l < 2).map((m) => [m, real.map((x, i) => x + (i % 2 ? 1 : -1) * erroDe(m, l))]),
+    ),
+  );
+  const tempo = { chuva: 0, sol: 200, orvalho: 12 };
+  const prox = Array.from({ length: 3 }, () => ({ max: Object.fromEntries(nomes.map((m) => [m, 30])), min: {}, tempo }));
+  const { prox: saida } = combinar({
+    d0: deIso('2024-01-01'),
+    nd,
+    F: { max: F, min: F },
+    tempo: Array.from({ length: 8 }, () => Array(nd).fill(tempo)),
+    est: { max: real, min: real },
+    era: null,
+    hoje: nd,
+    prox,
+    emitidas: { max: {}, min: {} },
+  });
+  const [, peso, , , emprestado] = saida[2].max.m.curto;
+  assert.equal(emprestado, 1);
+  assert.ok(peso <= 2, `peso ${peso}% com 2 dias`);
+  assert.ok(saida[0].max.m.curto[1] > 50, 'no próprio dia ele manda');
+});
+
 /* O robô inteiro, com uma internet de mentira, numa pasta temporária. */
 const horas = (de, ate) => {
   const [a, b] = [Date.parse(`${de}T03:00Z`) / 36e5, Date.parse(`${ate}T03:00Z`) / 36e5 + 24];

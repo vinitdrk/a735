@@ -24,15 +24,15 @@ const igual = (x) => x;
 /**
  * O que se sabe de cada modelo no dia u.
  *
- * Modelo novo, sem previsões guardadas nessa antecedência, usa o viés das previsões do mesmo dia e o erro delas
- * vezes o quanto os outros pioram com a antecedência, sem nunca pesar mais que o melhor modelo com histórico próprio.
+ * Modelo sem previsões guardadas nessa antecedência (novo, ou com rodada curta) usa a antecedência menor mais próxima que
+ * tiver: o viés de lá e o erro de lá vezes o quanto os outros pioram até aqui. Nunca pesa mais que o melhor com histórico próprio.
  *
  * @param F previsões: F[modelo][dia]; C: as mesmas, corrigidas
  * @param regua (j, u) → valor real do dia j conhecido no dia u
- * @param base {F, C} do mesmo dia, para os modelos novos
+ * @param menores [{F, C}] das antecedências menores, da mais próxima para o próprio dia
  * @param modelos se vier, calcula também o erro mostrado na tabela
  */
-function conhecer({ F, C, regua, u, base, modelos }) {
+function conhecer({ F, C, regua, u, menores, modelos }) {
   const media = (serie, dias, f) => {
     let soma = 0;
     let n = 0;
@@ -45,44 +45,50 @@ function conhecer({ F, C, regua, u, base, modelos }) {
     }
     return { valor: n ? soma / n : 0, n };
   };
+  /** A primeira das antecedências menores em que o modelo tem dias bastantes: [média, antecedência]. */
+  const emprestar = (qual, m, dias, f, minimo) => {
+    for (const menor of menores) {
+      const r = media(menor[qual][m], dias, f);
+      if (r.n >= minimo) return [r.valor, menor];
+    }
+    return null;
+  };
 
   const vies = {};
   const quadratico = {};
-  const doMesmoDia = {};
   const erro = {};
-  const novos = [];
+  const semHistorico = {};
   for (const m of modelos || Object.keys(F)) {
-    let v = media(F[m], DIAS_VIES, igual);
-    const emprestado = v.n < MIN_VIES && Boolean(base);
-    if (emprestado) v = media(base.F[m], DIAS_VIES, igual);
+    const v = media(F[m], DIAS_VIES, igual);
+    const viesDeLa = v.n < MIN_VIES && emprestar('F', m, DIAS_VIES, igual, MIN_VIES);
     if (v.n >= MIN_VIES) vies[m] = v.valor;
+    else if (viesDeLa) vies[m] = viesDeLa[0];
 
-    if (base) {
-      const e0 = media(base.C[m], DIAS_PESO, quadrado);
-      if (e0.n >= MIN_PESO) doMesmoDia[m] = e0.valor;
-    }
     const e = media(C[m], DIAS_PESO, quadrado);
+    const erroDeLa = e.n < MIN_PESO && emprestar('C', m, DIAS_PESO, quadrado, MIN_PESO);
     if (e.n >= MIN_PESO) quadratico[m] = e.valor;
-    else if (doMesmoDia[m]) novos.push(m);
+    else if (erroDeLa) semHistorico[m] = erroDeLa;
 
     if (modelos) {
-      const fonte = e.n < MIN_PESO && base ? base : { F, C };
+      const fonte = erroDeLa ? erroDeLa[1] : { F, C };
       erro[m] = {
         cru: media(fonte.F[m], DIAS_PESO, Math.abs).valor,
         corrigido: media(fonte.C[m], DIAS_PESO, Math.abs).valor,
-        emprestado: emprestado || e.n < MIN_PESO,
+        emprestado: v.n < MIN_VIES || e.n < MIN_PESO,
       };
     }
   }
 
   const comHistorico = Object.keys(quadratico);
   const melhor = Math.min(...comHistorico.map((m) => quadratico[m]));
-  const pioras = comHistorico
-    .filter((m) => doMesmoDia[m])
-    .map((m) => quadratico[m] / doMesmoDia[m])
-    .sort((a, b) => a - b);
-  if (pioras.length >= MIN_MODELOS)
-    for (const m of novos) quadratico[m] = Math.max(melhor, doMesmoDia[m] * pioras[pioras.length >> 1]);
+  for (const [m, [erroLa, la]] of Object.entries(semHistorico)) {
+    const pioras = comHistorico
+      .map((outro) => [quadratico[outro], media(la.C[outro], DIAS_PESO, quadrado)])
+      .filter(([, x]) => x.n >= MIN_PESO && x.valor)
+      .map(([aqui, x]) => aqui / x.valor)
+      .sort((a, b) => a - b);
+    if (pioras.length >= MIN_MODELOS) quadratico[m] = Math.max(melhor, erroLa * pioras[pioras.length >> 1]);
+  }
 
   const peso = Object.fromEntries(Object.entries(quadratico).map(([m, e]) => [m, 1 / Math.max(e, PISO_ERRO) ** 2]));
   return { vies, peso, erro };
@@ -150,7 +156,7 @@ export function combinar({ d0, nd, F, tempo, est, era, hoje, prox, emitidas }) {
       return u >= j + ATRASO_ERA ? (era?.[v][j] ?? NaN) : NaN;
     };
 
-    let base = null; // previsões do mesmo dia, para os modelos novos
+    const menores = []; // as antecedências já feitas, da mais próxima para o próprio dia
     let vespera = null; // média da antecedência anterior: a mesma rodada, um dia antes
     let atualVespera = NaN;
     for (const l of ANTECEDENCIAS) {
@@ -159,14 +165,14 @@ export function combinar({ d0, nd, F, tempo, est, era, hoje, prox, emitidas }) {
       const C = Object.fromEntries(Object.keys(f).map((m) => [m, new Float32Array(nd).fill(NaN)]));
       const media = new Float32Array(nd).fill(NaN);
       for (let d = 0; d < hoje; d++) {
-        const { vies, peso } = conhecer({ F: f, C, regua, u: d - l, base });
+        const { vies, peso } = conhecer({ F: f, C, regua, u: d - l, menores });
         const corrigidas = {};
         for (const m in vies) if (existe(f[m]?.[d])) corrigidas[m] = C[m][d] = f[m][d] - vies[m];
         const b = junta(corrigidas, peso);
         if (b) media[d] = b.valor;
       }
       const atual =
-        prox[l] && rodadaAtual(prox[l][v], conhecer({ F: f, C, regua, u: hoje, base, modelos: Object.keys(prox[l][v]) }));
+        prox[l] && rodadaAtual(prox[l][v], conhecer({ F: f, C, regua, u: hoje, menores, modelos: Object.keys(prox[l][v]) }));
 
       // etapa 2: o ajuste pelo tempo previsto
       vespera ??= media;
@@ -207,7 +213,7 @@ export function combinar({ d0, nd, F, tempo, est, era, hoje, prox, emitidas }) {
       saida.erro[v][l] = erro;
       saida.serie[v][l] = Array.from(final, (x) => (existe(x) ? umaCasa(x) : null));
 
-      base ??= { F: f, C };
+      menores.unshift({ F: f, C });
       vespera = media;
       atualVespera = atual?.valor ?? NaN;
     }
