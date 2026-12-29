@@ -58,11 +58,11 @@ def ondas():
 
 def anomalias():
     anos, t, x0, largura, y0, altura = longa['anos'], longa['tendencia']['med'], 34, 596, 10, 150
-    alto, baixo, de, n = 2, -3, longa['de'], 96
+    alto, baixo, de, n = 2, -3, longa['de'], t['futuro'][-1][0] - longa['de'] + 1
     x = lambda ano: x0 + largura * (ano - de + .5) / n
     y = lambda v: y0 + altura * (alto - v) / (alto - baixo)
     partes = [f'<path d="M{x0} {y(v):.1f}h{largura}" stroke="{"#59626a" if v == 0 else "#dfe3e5"}"/><text class="s" x="{x0 - 7}" y="{y(v) + 4:.1f}" font-size="11" text-anchor="end">{br(v, 0)}</text>' for v in range(baixo, alto + 1)]
-    partes += [f'<text class="s" x="{x(a):.1f}" y="{y0 + altura + 16}" font-size="11" text-anchor="middle">{a}</text>' for a in range(1940, 2031, 10)]
+    partes += [f'<text class="s" x="{x(a):.1f}" y="{y0 + altura + 16}" font-size="11" text-anchor="middle">{a}</text>' for a in range(1940, 2041, 10)]
     faixa = [(x(a), y(c)) for a, _, _, c in t['futuro']] + [(x(a), y(b)) for a, _, b, _ in reversed(t['futuro'])]
     partes.append(f'<path d="M{" L".join(f"{a:.1f} {b:.1f}" for a, b in faixa)}Z" fill="#15181b" opacity=".13"/>')
     for ano, A in anos.items():
@@ -70,7 +70,7 @@ def anomalias():
         partes.append(f'<rect x="{x(int(ano)) - 2.2:.1f}" y="{min(y(0), y(v)):.1f}" width="4.4" height="{max(.6, abs(y(v) - y(0))):.1f}" fill="{"#d95a17" if v >= 0 else "#1f6fcb"}" opacity="{.35 if A.get("parcial") else 1 if A["fonte"] == "a735" else .55}"/>')
     partes.append(f'<path d="M{x(t["desde"]):.1f} {y(t["linha"][0]):.1f}L{x(t["ate"]):.1f} {y(t["linha"][1]):.1f}" stroke="#15181b" stroke-width="2"/>')
     partes.append(f'<path d="M{x(t["ate"]):.1f} {y(t["linha"][1]):.1f}L{x(t["futuro"][-1][0]):.1f} {y(t["futuro"][-1][1]):.1f}" stroke="#15181b" stroke-width="2" stroke-dasharray="4 3"/>')
-    return f'<svg viewBox="0 0 640 182" role="img" aria-label="Desvio da temperatura média de cada ano desde 1940, com a tendência e a projeção até 2035">{"".join(partes)}</svg>'
+    return f'<svg viewBox="0 0 640 182" role="img" aria-label="Desvio da temperatura média de cada ano desde 1940, com a tendência e a projeção até 2040">{"".join(partes)}</svg>'
 
 
 def decadas():
@@ -82,8 +82,36 @@ def decadas():
     return tabela(['Década', 'Máxima', 'Mínima', 'Chuva no ano', 'Dias ≥ 35 °C', 'Madrugadas ≤ 10 °C', 'Frentes'], linhas)
 
 
+sinal = lambda x, casas=1: ('' if br(x, casas).startswith('−') or float(br(x, casas).replace(',', '.')) == 0 else '+') + br(x, casas).replace('−0,0', '0,0')
+
+
+def seculo():
+    S, (mx, mn, _) = longa['seculo'], longa['normal']
+    milhar = lambda x: f'{x:,}'.replace(',', '.')
+    linhas = []
+    for nome, v, base in (('Temperatura média (°C)', 'med', (mx + mn) / 2), ('Máxima (°C)', 'max', mx), ('Mínima (°C)', 'min', mn)):
+        t = [float(br(base + x).replace(',', '.')) for x in S[v]]
+        linhas.append([nome, *map(br, t[:3]), f'{br(t[3])} a {br(t[4])}', sinal(t[2] - t[0])])
+        if v == 'med':
+            linhas.append(['Anomalia da média (°C)', *(sinal(x, 2) for x in S[v][:3]), f'{sinal(S[v][3], 2)} a {sinal(S[v][4], 2)}', sinal(S[v][2] - S[v][0], 2)])
+    for nome, v in (('Dias ≥ 35 °C', 'quentes'), ('Madrugadas ≤ 10 °C', 'frias'), ('Chuva (mm)', 'mm')):
+        t = S[v]
+        linhas.append([nome, *map(milhar, t[:3]), f'{milhar(t[3])} a {milhar(t[4])}', sinal(t[2] - t[0], 0)])
+    return tabela(['Por ano', 'Anos 1940', f'{S["anos"][2]} a {S["anos"][3]}', str(S['anos'][4]), '8 de cada 10 anos', 'Diferença'], linhas)
+
+
+def enso():
+    nomes = {1: 'El Niño fraco', 2: 'El Niño moderado', 3: 'El Niño intenso', 0: 'Neutro', -1: 'La Niña fraca', -2: 'La Niña moderada', -3: 'La Niña intensa'}
+    linhas = []
+    for tipo, nome in nomes.items():
+        anos = [a for a in longa['enso']['anos'] if a['tipo'] == tipo]
+        m = lambda v: sum(a[v] for a in anos) / len(anos)
+        linhas.append([nome, len(anos), sinal(m('max')) + ' °C', sinal(m('min')) + ' °C', sinal(m('mm'), 0) + '%', sinal(m('inverno'), 0) + '%'])
+    return tabela(['Tipo de ano', 'Anos', 'Máxima', 'Mínima', 'Chuva no ano', 'De julho a setembro'], linhas)
+
+
 html = (raiz / 'documentacao/documentacao.html').read_text()
-for marca, conteudo in (('GRAFICO', grafico()), ('TABELA_ERRO', erros()), ('TABELA_ALERTAS', alertas()), ('TABELA_EPISODIOS', ondas()), ('GRAFICO_ANOS', anomalias()), ('TABELA_DECADAS', decadas())):
+for marca, conteudo in (('GRAFICO', grafico()), ('TABELA_ERRO', erros()), ('TABELA_ALERTAS', alertas()), ('TABELA_EPISODIOS', ondas()), ('GRAFICO_ANOS', anomalias()), ('TABELA_DECADAS', decadas()), ('TABELA_SECULO', seculo()), ('TABELA_ENSO', enso())):
     assert html.count(f'<!--{marca}-->') == 1
     html = html.replace(f'<!--{marca}-->', conteudo)
 pronto = raiz / 'documentacao/pronto.html'

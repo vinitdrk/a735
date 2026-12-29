@@ -5,6 +5,7 @@
 // O ERA5 antigo não muda mais: fica guardado por dia em dados/longa/, do modelo de 25 km. O de 9 km dá saltos entre 1950 e 1978.
 import { existe, media } from '../site/js/numeros.js';
 import { deIso, diaDe, iso, mesDe, partes, primeiroDia } from '../site/js/tempo.js';
+import { lerRoni, porTipoDeAno } from './enso.mjs';
 import { ondasEntre, porDia } from './episodios.mjs';
 import { lerJson } from './util.mjs';
 
@@ -104,12 +105,14 @@ function resumirEra(eras, desde) {
 /* ---------- tendência ---------- */
 /**
  * Para a temperatura, a reta dos últimos 40 anos. Refeita como se fosse cada ano de 1991 a 2020, ela errou a média dos 10 anos
- * seguintes por 0,13 °C, contra 0,44 da média dos últimos 15 anos e 0,67 da dos últimos 30.
+ * seguintes por 0,13 °C, contra 0,44 da média dos últimos 15 anos e 0,67 da dos últimos 30. A 15 anos de distância, refeita de
+ * 1985 em diante, errou 0,24 °C na média, quase sempre para menos, e 0,40 na máxima e na mínima.
  */
 const ANOS_DA_RETA = 40;
 /** Para a chuva a reta erra mais que a média: valem os últimos 15 anos, como na previsão climática da NOAA. */
 const ANOS_DA_MEDIA = 15;
-const FUTURO = 10;
+/** Até onde vai a projeção, e o ano que a página compara com 1940. */
+const FUTURO = 2040;
 /** 80% de uma normal ficam a até tantos desvios do meio: a faixa em que devem cair 8 de cada 10 anos. */
 const OITO_EM_DEZ = 1.28;
 
@@ -144,7 +147,7 @@ function tendencia(serie, porReta) {
   };
   if (porReta) {
     const folga = (x) => OITO_EM_DEZ * recentes.dp * Math.sqrt(1 + 1 / recentes.vale + (x - recentes.mx) ** 2 / recentes.sxx);
-    const futuro = Array.from({ length: FUTURO }, (_, i) => ultimo + 1 + i);
+    const futuro = Array.from({ length: FUTURO - ultimo }, (_, i) => ultimo + 1 + i);
     return {
       ...base,
       linha: [duasCasas(recentes.em(base.desde)), duasCasas(recentes.em(ultimo))],
@@ -158,7 +161,7 @@ function tendencia(serie, porReta) {
   return {
     ...base,
     media: { desde: anos.at(-ANOS_DA_MEDIA), valor: Math.round(m) },
-    futuro: Array.from({ length: FUTURO }, (_, i) => [ultimo + 1 + i, ...[m, m - folga, m + folga].map(Math.round)]),
+    futuro: Array.from({ length: FUTURO - ultimo }, (_, i) => [ultimo + 1 + i, ...[m, m - folga, m + folga].map(Math.round)]),
   };
 }
 
@@ -289,19 +292,72 @@ export async function serieLonga({ lista, extras, eras, completa, hoje }) {
 
   const inteiros = Object.entries(anos).filter(([, A]) => !A.parcial);
   const serie = (v) => inteiros.map(([ano, A]) => [+ano, A[v]]);
+  const tendencias = {
+    med: tendencia(serie('med'), true),
+    max: tendencia(serie('max'), true),
+    min: tendencia(serie('min'), true),
+    mm: tendencia(serie('mm'), false),
+  };
+  const roni = await lerRoni();
   return {
     de: partes(primeiro).ano,
     normal: normalAnual.map((x, i) => (i < 2 ? umaCasa(x) : Math.round(x))),
     anos,
-    tendencia: {
-      med: tendencia(serie('med'), true),
-      max: tendencia(serie('max'), true),
-      min: tendencia(serie('min'), true),
-      mm: tendencia(serie('mm'), false),
-    },
+    tendencia: tendencias,
+    seculo: await seculo({ inteiros, tendencias, temperatura, ultimo }),
+    enso: roni && porTipoDeAno({ meses, normal, roni }),
     frentes: frentesPorMes(frentesDe),
     postos: recentes.postos.map(([, nome, km, de, ate]) => [nome, km, de, ate]),
     listas: listas({ temperatura, normalDe, primeiro, ultimo, calor, frio, frentesDe, meses, inteiros, postos }),
+  };
+}
+
+/* ---------- 1940 e 2040 ---------- */
+/** Um ano sozinho varia meio grau para cada lado: cada ponta é a média de 10 anos. */
+const DECADA = 10;
+/** Anos recentes deslocados para contar os dias quentes e as madrugadas frias do futuro. */
+const ANOS_DESLOCADOS = 15;
+
+/**
+ * Os anos 1940, os últimos 10 e 2040. Os dias acima ou abaixo de um limite em 2040 saem dos últimos 15 anos, dia a dia, somando o
+ * que falta para chegar à projeção. Refeito no passado, isso contou 10 dias quentes a menos do que houve, porque o calor acelerou.
+ */
+async function seculo({ inteiros, tendencias, temperatura, ultimo }) {
+  const ultimoAno = +inteiros.at(-1)[0];
+  const mediaDe = (v, de, ate) =>
+    media(
+      inteiros
+        .filter(([ano]) => +ano >= de && +ano <= ate)
+        .map(([, A]) => A[v])
+        .filter(existe),
+    );
+  const [antes, agora] = [+inteiros[0][0], ultimoAno - DECADA + 1];
+  const linha = (v, futuro) => [mediaDe(v, antes, antes + DECADA - 1), mediaDe(v, agora, ultimoAno), ...futuro];
+  const projetado = (v) => tendencias[v].futuro.at(-1).slice(1);
+
+  const dias = [];
+  for (let d = primeiroDia(`${ultimoAno - ANOS_DESLOCADOS + 1}-01`); d <= ultimo && partes(d).ano <= ultimoAno; d++) {
+    const t = temperatura(d);
+    if (t) dias.push(t);
+  }
+  const contar = (v, vale) => {
+    const recente = mediaDe(v, ultimoAno - ANOS_DESLOCADOS + 1, ultimoAno);
+    return projetado(v).map((x) => (365.25 * dias.filter((t) => vale(t[v] + x - recente)).length) / dias.length);
+  };
+  const quentes = contar('max', (x) => x >= QUENTE);
+  const frias = contar('min', (x) => x <= FRIA);
+  const inteiro = (lista) => lista.map((x) => Math.round(x));
+  const clima = await lerJson(`${PASTA}/modelos-de-clima.json`, null);
+  return {
+    anos: [antes, antes + DECADA - 1, agora, ultimoAno, FUTURO],
+    primeiro: inteiros[0][1].med,
+    med: linha('med', projetado('med')).map(duasCasas),
+    max: linha('max', projetado('max')).map(duasCasas),
+    min: linha('min', projetado('min')).map(duasCasas),
+    mm: inteiro(linha('mm', projetado('mm'))),
+    quentes: inteiro(linha('quentes', quentes)),
+    frias: inteiro(linha('frias', [frias[0], frias[2], frias[1]])),
+    clima: clima?.modelos.map(([, med, max, min]) => [med, max, min]),
   };
 }
 

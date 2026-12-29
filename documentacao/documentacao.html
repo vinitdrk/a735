@@ -48,7 +48,7 @@ svg .s { fill: var(--suave); }
 
 <h1>A735: como o site funciona</h1>
 <p class="lide">Documentação do site que confere modelos de previsão do tempo contra a estação do INMET em José Bonifácio (SP) e publica uma previsão própria.</p>
-<p>Site: <a href="https://vinitdrk.github.io/a735/">vinitdrk.github.io/a735</a>. Código e dados: <a href="https://github.com/vinitdrk/a735">github.com/vinitdrk/a735</a>. Texto da versão 3.2, de 29 de dezembro de 2026. Os números de acerto são dessa data e mudam com o tempo; os atuais estão no site.</p>
+<p>Site: <a href="https://vinitdrk.github.io/a735/">vinitdrk.github.io/a735</a>. Código e dados: <a href="https://github.com/vinitdrk/a735">github.com/vinitdrk/a735</a>. Texto da versão 3.3, de 29 de dezembro de 2026. Os números de acerto são dessa data e mudam com o tempo; os atuais estão no site.</p>
 
 <ol class="sumario">
 <li><a href="#s1">1. O que o site responde</a></li>
@@ -71,7 +71,7 @@ svg .s { fill: var(--suave); }
 <tbody>
 <tr><th>Validação</th><td>Qual modelo mais acerta aqui?</td><td>Ranking por variável, período e dias de antecedência, com curvas, erro por hora e por situação do tempo.</td></tr>
 <tr><th>Previsão</th><td>Como vai ser a semana?</td><td>Máxima, mínima e chance de chuva de 8 dias, com margem de erro, alertas e o que cada modelo prevê.</td></tr>
-<tr><th>Climatologia</th><td>Isto é normal?</td><td>Médias de cada mês, extremos da estação e a série desde 1940: cada ano em anomalia ou no valor, tendência, eventos históricos, frentes frias e recordes.</td></tr>
+<tr><th>Climatologia</th><td>Isto é normal?</td><td>Médias de cada mês, extremos da estação e a série desde 1940: cada ano em anomalia ou no valor, tendência, 1940 contra 2040, El Niño e La Niña, eventos históricos, frentes frias e recordes.</td></tr>
 </tbody>
 </table>
 <p>As partes de cada aba abrem e fecham com um clique, e o navegador lembra como ficaram. Os ajustes da Validação ficam no endereço da página, então um link abre sempre a mesma comparação. O site também abre sem internet, com os últimos dados baixados.</p>
@@ -194,7 +194,7 @@ svg .s { fill: var(--suave); }
 <!--TABELA_ALERTAS-->
 <p>O temporal acerta menos porque só conta o que atinge a estação: um que passa a poucos quilômetros vira alarme falso. Ele é reconhecido por rajada de 50 km/h ou por queda de 4 °C em uma hora, com umidade de 80% e rajada de 30 km/h. Com o pluviômetro funcionando, choveu em 84% das vezes em que esse conjunto apareceu.</p>
 <h3>Em vigor, previstos e passados</h3>
-<p>A página separa os alertas em vigor hoje dos que ainda vão começar, com a bolinha vazada e em quantos dias começam. O botão <b>Alertas passados</b> lista os dos últimos 12 meses, com quantos dias antes cada um saiu e o que a estação mediu. O robô anota os alertas que publica desde 29 de dezembro de 2026. Os anteriores foram refeitos com as previsões guardadas de cada dia.</p>
+<p>A página separa os alertas em vigor hoje dos que ainda vão começar, com a bolinha vazada. Destes aparecem só o tipo, o nível e os dias; a chave <b>Detalhes</b> abre o resto, e o navegador lembra da escolha. O botão <b>Alertas passados</b> lista os dos últimos 12 meses, com quantos dias antes cada um saiu e o que a estação mediu. O robô anota os alertas que publica desde 29 de dezembro de 2026. Os anteriores foram refeitos com as previsões guardadas de cada dia.</p>
 <h3>Notificações</h3>
 <p>O botão <b>Receber alertas</b> dá dois caminhos. Nos dois, chega alerta novo ou que subiu de nível, a partir do nível escolhido e no máximo 3 dias antes de começar.</p>
 <table class="quebra">
@@ -234,7 +234,7 @@ svg .s { fill: var(--suave); }
 <p>O ajuste leva cada valor do ERA5 à mesma posição na distribuição da estação, mês a mês, com os dias de 2007 a 2019 que têm os dois. O ERA5 de 9 km foi descartado para os anos antigos: entre 1950 e 1978 ele dá saltos de 1 °C ou mais contra o de 25 km e contra as estações da região.</p>
 <figure>
 <!--GRAFICO_ANOS-->
-<figcaption>Desvio da temperatura média de cada ano, em °C. Barra forte: a maior parte do ano medida na A735; clara: ERA5. A linha é a tendência dos últimos 40 anos, e a faixa, onde devem cair 8 de cada 10 anos até 2035.</figcaption>
+<figcaption>Desvio da temperatura média de cada ano, em °C. Barra forte: a maior parte do ano medida na A735; clara: ERA5. A linha é a tendência dos últimos 40 anos, e a faixa, onde devem cair 8 de cada 10 anos até 2040.</figcaption>
 </figure>
 <!--TABELA_DECADAS-->
 <h3>Dá para confiar?</h3>
@@ -244,8 +244,16 @@ svg .s { fill: var(--suave); }
 <li><b>Recordes:</b> valor com ≈ é estimativa do ERA5. Nas madrugadas mais frias, pode errar 2 °C ou mais. A mais fria, 18 de julho de 1975, é a da Geada Negra, o que mostra que ao menos a ordem está certa.</li>
 </ul>
 <h3>Tendência e projeção</h3>
-<p>Na temperatura, a projeção estica a reta dos últimos 40 anos. Refeita como se fosse cada ano de 1991 a 2020, ela errou a média dos 10 anos seguintes por 0,13 °C. Repetir a média dos últimos 15 anos erraria 0,44 °C, e a dos últimos 30, 0,67 °C. A projeção supõe que o ritmo continue, e um ano isolado pode fugir bastante dela.</p>
+<p>Na temperatura, a projeção estica a reta dos últimos 40 anos. Refeita como se fosse cada ano de 1991 a 2020, ela errou a média dos 10 anos seguintes por 0,13 °C. Repetir a média dos últimos 15 anos erraria 0,44 °C, e a dos últimos 30, 0,67 °C. Com 10 a 18 anos de distância, refeita de 1985 em diante, errou 0,24 °C na média, quase sempre para menos, e 0,40 na máxima e na mínima. A projeção vai até 2040 e supõe que o ritmo continue. Um ano isolado pode fugir bastante dela.</p>
 <p>Na chuva não há tendência clara desde 1940: 4 mm a mais por década, com margem de 20. Os últimos 15 anos ficaram 6% abaixo do normal, mas esticar essa queda errou mais, no passado, do que repetir a média recente: 112 mm contra 74 na média dos 10 anos seguintes. É a média que o site projeta.</p>
+<h3>1940 × 2040</h3>
+<p>A seção compara a média de 1940 a 1949, a dos últimos 10 anos e a ponta da projeção. Um ano sozinho varia meio grau para cada lado, então comparar só 1940 com só 2040 mediria também o acaso.</p>
+<!--TABELA_SECULO-->
+<p>Os dias quentes e as noites frias de 2040 saem dos últimos 15 anos, dia a dia, somando o que falta para chegar à máxima e à mínima projetadas. No passado essa conta deu 10 dias quentes a menos do que houve, porque o calor acelerou. Como conferência, seis modelos de clima do CMIP6, em cenário de emissões altas, dão para 2035 a 2045 de 1,1 a 1,4 °C acima do normal de 1991 a 2020, contra 1,3 da projeção. Eles repartem a alta quase por igual entre máxima e mínima. Aqui ela se concentra na máxima, e essa parte é menos segura.</p>
+<h3>El Niño e La Niña</h3>
+<p>Cada ano, de julho a junho, recebe um tipo pelo RONI, o índice oficial da NOAA desde fevereiro de 2026. Ele compara o Pacífico com o resto dos trópicos, para o aquecimento do oceano não parecer El Niño. Vale como evento o índice de 0,5 °C ou mais por 5 trimestres seguidos, e a força é a do pico: fraco até 1, moderado até 1,5, intenso daí em diante. O robô busca os valores novos uma vez por mês.</p>
+<!--TABELA_ENSO-->
+<p>A temperatura é comparada com a esperada para a época, por uma curva que olha 15 anos para cada lado. Sem isso, os El Niños recentes pareceriam quentes só pelo aquecimento. O efeito aqui é pequeno: a diferença entre El Niño e La Niña só se separa bem do acaso na mínima, 0,5 °C. Na chuva de julho a setembro, época seca, há sinal mais fraco. Na máxima e na chuva do ano, nenhum. O ano em curso não entra nas médias.</p>
 <h3>Frentes frias</h3>
 <p>Conta como frente o dia em que o vento médio vira de norte para sul e, até o dia seguinte, a temperatura média cai 1 °C ou mais e a pressão sobe 1 hPa ou mais. É o tipo de critério usado em estudos com reanálise. Dá 16 frentes por ano, com 1, 4, 6 e 5 no verão, outono, inverno e primavera. No sul de Minas, um estudo com cartas sinóticas achou 17: 1, 4, 7 e 5. O número não mudou de forma clara desde 1960.</p>
 
@@ -276,7 +284,7 @@ svg .s { fill: var(--suave); }
 <tr><td><code>dados/dias</code></td><td>Previsões guardadas, um arquivo por dia</td></tr>
 <tr><td><code>dados/obs</code></td><td>Medições da estação, um arquivo por ano</td></tr>
 <tr><td><code>dados/era5</code></td><td>ERA5 no ponto da estação</td></tr>
-<tr><td><code>dados/longa</code></td><td>ERA5 por dia de 1940 a 2019 e pluviômetros da região de 1940 a 2026. O robô não atualiza</td></tr>
+<tr><td><code>dados/longa</code></td><td>ERA5 por dia de 1940 a 2019 e pluviômetros da região de 1940 a 2026. Índice do El Niño e modelos de clima. O robô só atualiza o índice</td></tr>
 <tr><td><code>dados/alertas.json</code></td><td>Os alertas publicados em cada dia</td></tr>
 <tr><td><code>dados/emitidas.json</code></td><td>O que o site publicou como previsão, para conferir depois</td></tr>
 <tr><td><code>robo</code></td><td>Coleta e contas, em Node.js, sem bibliotecas externas</td></tr>
@@ -316,6 +324,8 @@ svg .s { fill: var(--suave); }
 <li>ERA5 desde 1940: <a href="https://www.ecmwf.int/node/28725">ECMWF, 2023</a>, e a <a href="https://repository.library.noaa.gov/view/noaa/68132">avaliação da extensão até 1940</a>.</li>
 <li>Pluviômetros de 1940 a 1997 e termômetros da região: GHCN-Daily e GHCN-Monthly, da NOAA (domínio público). Pluviômetros de 1998 em diante: Banco de Dados Hidrológicos da SP Águas.</li>
 <li>Frentes frias: critério de <a href="https://sbgf.org.br/revista/index.php/rbgf/article/download/1517/660">Rodrigues e outros, 2004</a>; contagem no sul de Minas, <a href="https://ojs.ufgd.edu.br/rbclima/article/download/16664/10006/63158">Revista Brasileira de Climatologia</a>.</li>
+<li>El Niño e La Niña: <a href="https://www.cpc.ncep.noaa.gov/products/analysis_monitoring/enso/roni/">RONI, da NOAA</a>, desde 1950. De 1940 a 1949, o cálculo de Brian McNoldy, da Universidade de Miami.</li>
+<li>Modelos de clima: CMIP6 HighResMIP, pela <a href="https://open-meteo.com/en/docs/climate-api">API de clima do Open-Meteo</a> (CC BY 4.0).</li>
 <li>Projeção pela tendência e pela média recente: <a href="https://efis.psc.mo.gov/Document/Display/165163">Livezey e outros, 2007</a>.</li>
 <li>Eventos históricos: a fonte de cada um está no site, ao lado do texto.</li>
 <li>Critério do INMET: <a href="https://portal.inmet.gov.br/noticias/onda-de-calor-em-areas-do-centro-sul-do-pais-persiste-ate-sabado-8">cinco dias seguidos com 5 °C acima da média</a>.</li>

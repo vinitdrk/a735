@@ -1,4 +1,5 @@
 // A seção "Desde 1940" da aba Climatologia: cada ano, em anomalia ou no valor, tendência, décadas, eventos, frentes frias e recordes.
+import { desenharEnso, desenharSeculo, escreverEnso, escreverSeculo } from './comparacoes.js';
 import { carregarLonga } from './dados.js';
 import { eixoVertical, marcas } from './curvas.js';
 import { ligarDica } from './dica.js';
@@ -48,6 +49,8 @@ export async function abrirLonga() {
     `A temperatura média de José Bonifácio subiu ${graus(med.porDecada, 2)} por década nos últimos 40 anos. ` +
     'A chuva não mostra uma tendência clara. Os anos antigos vêm do ERA5, que reconstitui o tempo passado, e os novos, da estação. ' +
     'Aqui o normal é o de 1991 a 2020, menos quente que o dos anos da estação, usado no resto do site.';
+  escreverSeculo(longa);
+  escreverEnso(longa);
   desenharDecadas();
   desenharTextoDasFrentes();
   desenharLista();
@@ -58,6 +61,8 @@ export async function abrirLonga() {
 export function desenharLonga() {
   if (!longa) return;
   desenharAnos();
+  desenharSeculo(longa);
+  desenharEnso();
   desenharFrentes();
 }
 

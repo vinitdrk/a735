@@ -265,6 +265,31 @@
         <div class="chaveta" id="lg-c"></div>
         <svg id="lg-anos" class="grafico alto"></svg>
       </details>
+      <details class="modulo" id="mo-seculo">
+        <summary><h3>1940 × 2040</h3></summary>
+        <p id="se-p"></p>
+        <div class="legenda">
+          <span><i class="mostra bola min"></i>1940 a 1949</span>
+          <span><i class="mostra bola agora"></i>hoje, os últimos 10 anos</span>
+          <span><i class="mostra bola max"></i>2040, com a faixa em que cabem 8 de cada 10 anos</span>
+        </div>
+        <svg id="se-g" class="grafico baixo"></svg>
+        <p class="nota">Desvio do normal de 1991 a 2020, em °C. O número em cada ponto é a temperatura.</p>
+        <div class="rola"><table id="se-t"><thead></thead><tbody></tbody></table></div>
+        <p id="se-n" class="suave"></p>
+      </details>
+      <details class="modulo" id="mo-enso">
+        <summary><h3>El Niño e La Niña</h3></summary>
+        <p id="en-p"></p>
+        <p id="en-a"></p>
+        <label class="escolha">Mostrar <select id="en-m"></select></label>
+        <svg id="en-g" class="grafico alto"></svg>
+        <p class="nota">Cada ponto é um ano, de julho a junho, e o traço é a média. Temperatura contra a esperada para a época, já sem o aquecimento. Chuva contra o normal de 1991 a 2020.</p>
+        <div class="rola"><table id="en-t"><thead></thead><tbody></tbody></table></div>
+        <h4>Os anos de cada tipo</h4>
+        <dl class="tipos" id="en-l"></dl>
+        <p class="suave">O tipo vem do <a href="https://www.cpc.ncep.noaa.gov/products/analysis_monitoring/enso/roni/" target="_blank" rel="noopener">RONI</a>, o índice oficial da NOAA desde 2026: é El Niño com 0,5 °C ou mais por 5 trimestres seguidos, e La Niña com −0,5 °C ou menos. No pico, menos de 1 é fraco, menos de 1,5 é moderado e daí em diante é intenso. O ano é o de julho, quando começa. São de 6 a 14 anos em cada tipo, fora os neutros: um ano isolado pode sair bem diferente da média.</p>
+      </details>
       <details class="modulo" id="mo-decadas">
         <summary><h3>Década a década</h3></summary>
         <p class="suave">Médias por ano. As de 1940 e 1950 são as menos seguras.</p>
@@ -303,7 +328,7 @@
 
 <footer>
   <div class="largura">
-    <p>Medições: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">INMET, estação automática A735</a>, pela <a href="https://registry.opendata.aws/wis2-global-cache/" target="_blank" rel="noopener">rede WIS2 da OMM</a>. Previsões e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). <a href="documentacao.pdf" target="_blank" rel="noopener">Documentação (PDF)</a>. Versão 3.2<span id="rodape-gh" hidden>, com o <a href="https://github.com/" target="_blank" rel="noopener">código no GitHub</a></span>.</p>
+    <p>Medições: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">INMET, estação automática A735</a>, pela <a href="https://registry.opendata.aws/wis2-global-cache/" target="_blank" rel="noopener">rede WIS2 da OMM</a>. Previsões e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). <a href="documentacao.pdf" target="_blank" rel="noopener">Documentação (PDF)</a>. Versão 3.3<span id="rodape-gh" hidden>, com o <a href="https://github.com/" target="_blank" rel="noopener">código no GitHub</a></span>.</p>
   </div>
 </footer>
 

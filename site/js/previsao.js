@@ -6,6 +6,7 @@ import { carregarClimatologia, carregarPrevisao, oIndice } from './dados.js';
 import { ligarDica } from './dica.js';
 import { comMedicoes, leituraDoDia } from './dodia.js';
 import { comSinal, existe, extremos, numero, plural } from './numeros.js';
+import { estadoDe, guardarEstado } from './modulos.js';
 import { $, baixar, cria, preencherTabela, responder } from './pagina.js';
 import { MESES, deIso, diaCurto, diaDe, hoje, horaAgora, horaLocal, inicioDoDia, iso, momento, partes } from './tempo.js';
 
@@ -138,20 +139,28 @@ function desenharAvisos(dias) {
       cria('p', {}, a.texto),
       ...(a.acerto ? [cria('p', { className: 'suave' }, `${a.acerto} ${a.comum}`.trim())] : []),
     );
-  const grupo = (titulo, lista) =>
-    lista.length ? [cria('h2', { className: 'grupo' }, titulo), cria('ul', { className: 'avisos' }, ...lista.map(item))] : [];
+  const lista = (itens) => cria('ul', { className: 'avisos' }, ...itens.map(item));
+  const hojeMesmo = todos.filter((a) => !a.falta);
+  const futuros = todos.filter((a) => a.falta).sort((a, b) => a.falta - b.falta);
   $('pv-avisos').replaceChildren(
-    ...grupo(
-      'Em vigor hoje',
-      todos.filter((a) => !a.falta),
-    ),
-    ...grupo(
-      'Previstos, ainda não em vigor',
-      todos.filter((a) => a.falta).sort((a, b) => a.falta - b.falta),
-    ),
+    ...(hojeMesmo.length ? [cria('h2', { className: 'grupo' }, 'Em vigor hoje'), lista(hojeMesmo)] : []),
+    ...(futuros.length ? previstos(lista(futuros)) : []),
   );
   $('pv-calmo').hidden = Boolean(todos.length) || !previsao.avisos;
   $('pv-calmo').textContent = `Sem alertas até ${nomeDoDia(dias.at(-1).d).toLowerCase()}.`;
+}
+/** Título com a chave que mostra ou esconde os detalhes. Desligada, cada alerta fica numa linha: nome, nível e dias. */
+function previstos(lista) {
+  const chave = cria('input', { type: 'checkbox', id: 'pv-detalhes', checked: estadoDe('previstos') });
+  chave.setAttribute('role', 'switch');
+  const aplicar = () => lista.classList.toggle('curto', !chave.checked);
+  chave.onchange = () => {
+    guardarEstado('previstos', chave.checked);
+    aplicar();
+  };
+  aplicar();
+  const titulo = cria('h2', { className: 'grupo' }, 'Previstos, ainda não em vigor');
+  return [cria('div', { className: 'grupo-chave' }, titulo, cria('label', { className: 'chave' }, chave, 'Detalhes')), lista];
 }
 const daquiA = (dias) => (dias === 1 ? 'amanhã' : `em ${dias} dias`);
 

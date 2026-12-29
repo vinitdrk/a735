@@ -9,6 +9,18 @@ function guardados() {
   }
 }
 
+/** Guarda como a pessoa deixou uma parte da página: 1 aberta, 0 fechada. */
+export function guardarEstado(id, aberta) {
+  const estados = guardados();
+  estados[id] = aberta ? 1 : 0;
+  try {
+    localStorage.setItem(CHAVE, JSON.stringify(estados));
+  } catch {
+    // sem armazenamento, vale só para a visita
+  }
+}
+export const estadoDe = (id) => Boolean(guardados()[id]);
+
 /** @param {() => void} aoAbrir gráfico fechado não tem largura: só dá para desenhar depois de aberto */
 export function iniciarModulos(aoAbrir) {
   const estados = guardados();
@@ -18,12 +30,7 @@ export function iniciarModulos(aoAbrir) {
     modulo.addEventListener('toggle', () => {
       if (modulo.open === antes) return; // aviso atrasado de uma mudança feita aqui no arranque
       antes = modulo.open;
-      estados[modulo.id] = modulo.open ? 1 : 0;
-      try {
-        localStorage.setItem(CHAVE, JSON.stringify(estados));
-      } catch {
-        // sem armazenamento, vale só para a visita
-      }
+      guardarEstado(modulo.id, modulo.open);
       if (modulo.open) aoAbrir();
     });
   }
