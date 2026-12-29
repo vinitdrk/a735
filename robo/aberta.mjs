@@ -37,7 +37,7 @@ export function previsaoAberta(previsao, normal) {
   const avisos = (previsao.avisos || []).flatMap((a) => {
     const [de, ate, pico] = [a.de, a.ate, a.pico].map((k) => previsao.prox[k]);
     if (!de || !ate || !pico?.max || !pico.min) return [];
-    const texto = escreverAviso(a, { max: pico.max.v, min: pico.min.v }, normalDe(pico.dia));
+    const texto = escreverAviso(a, { dia: +pico.dia.slice(8), max: pico.max.v, min: pico.min.v }, normalDe(pico.dia));
     if (!texto) return [];
     const { titulo, nivel, cor } = texto;
     return {

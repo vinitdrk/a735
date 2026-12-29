@@ -211,6 +211,8 @@ export async function previsaoPropria({ meses, lista, hoje, era5, prox, rodadas,
   const acontecido = {
     ...medido,
     forte: choveuForte(chuva, era?.chuva),
+    mm: chuva,
+    mmEra: era?.chuva,
     temporal: temporalMedido(lista, nd),
     normal: normalDe,
   };

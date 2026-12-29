@@ -5,7 +5,7 @@ const graus = (x) => `${numero(x, 0)}\u00a0°C`;
 /** Do mais brando ao mais grave. aviso.nivel começa em 1. */
 export const NIVEIS = ['amarelo', 'laranja', 'vermelho', 'roxo'];
 
-/** Título e explicação. a é o aviso como o robô o calcula; p, a previsão { max, min } do dia mais forte; n, [máxima, mínima] normais. */
+/** Título e explicação. a é o aviso como o robô o calcula; p, o dia mais forte { dia do mês, max, min }; n, [máxima, mínima] normais. */
 const TEXTO = {
   calor: (a, p, n) => [
     a.seguidos >= 5 ? 'Onda de calor' : 'Calor fora do normal',
@@ -26,6 +26,13 @@ const TEXTO = {
   chuva: (a) => [
     'Chuva forte',
     `${a.quantos} de ${a.total} modelos preveem ${a.limite}\u00a0mm ou mais no mesmo dia. O mais chuvoso prevê ${numero(a.valor, 0)}\u00a0mm.`,
+  ],
+  acumulado: (a, p) => [
+    'Chuva acumulada',
+    `${a.quantos} de ${a.total} modelos somam ${a.limite}\u00a0mm ou mais em ${a.ate - a.de + 1} dias. ` +
+      (a.numDia
+        ? `Só no dia ${p.dia}, ${a.numDia.quantos} de ${a.numDia.total} preveem ${a.numDia.limite}\u00a0mm ou mais.`
+        : `O mais chuvoso deve ser o dia ${p.dia}.`),
   ],
   temporal: (a) => [
     'Temporal possível',

@@ -89,7 +89,7 @@ function avisosDos(dias, nomeDe) {
     const [de, ate] = [doDia(Math.max(a.de, dias[0].k)), doDia(a.ate)];
     if (!de || !ate || a.ate < dias[0].k) return [];
     const p = doDia(a.pico) || de;
-    const aviso = escreverAviso(a, { max: p.max.v, min: p.min.v }, normalDe(p));
+    const aviso = escreverAviso(a, { dia: partes(p.d).dia, max: p.max.v, min: p.min.v }, normalDe(p));
     if (!aviso) return [];
     const quando = de === ate ? nomeDe(de.d) : `${nomeDe(de.d)} a ${nomeDe(ate.d).toLowerCase()}`;
     return { ...aviso, quando: `Alerta ${aviso.cor} · ${quando}` };

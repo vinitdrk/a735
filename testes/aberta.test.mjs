@@ -10,6 +10,19 @@ const previsao = {
   erro: { max: [null, { lo: -1.2, hi: 1.4 }], min: [] },
   avisos: [
     { tipo: 'calor', de: 0, ate: 1, pico: 0, valor: 38.2, nivel: 2, quantos: 10, total: 13, acerto: 70, comum: 3, seguidos: 2 },
+    {
+      tipo: 'acumulado',
+      de: 0,
+      ate: 1,
+      pico: 1,
+      valor: 90,
+      nivel: 2,
+      quantos: 5,
+      total: 11,
+      limite: 80,
+      acerto: 50,
+      comum: null,
+    },
     { tipo: 'coisa-nova', de: 0, ate: 0, pico: 0, valor: 1, nivel: 1 },
   ],
 };
@@ -31,7 +44,9 @@ test('o arquivo para outros aplicativos leva datas, textos e níveis prontos', (
     chanceDeChuva: 25,
     mm: 0.4,
   });
-  assert.equal(avisos.length, 1, 'tipo sem texto não sai');
+  assert.equal(avisos.length, 2, 'tipo sem texto não sai');
+  assert.match(avisos[1].texto, /5 de 11 modelos somam 80.mm ou mais em 2 dias\. O mais chuvoso deve ser o dia 30\./);
+  assert.equal(avisos[1].acerto, 'Avisos assim se confirmaram em cerca de 50% das vezes.');
   const { de, ate, nivel, cor, titulo, texto } = avisos[0];
   assert.deepEqual([de, ate, nivel, cor, titulo], ['2026-12-29', '2026-12-30', 2, 'laranja', 'Calor fora do normal']);
   assert.match(texto, /10 de 13 modelos/);

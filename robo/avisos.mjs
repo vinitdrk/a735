@@ -122,6 +122,74 @@ export const REGRAS = {
   },
 };
 
+/* ---------- chuva somada em vários dias ---------- */
+/** Milímetros somados a que um terço dos modelos precisa chegar, em cada nível, e em até quantos dias. */
+const SOMA = [50, 80, 120, 160];
+const DIAS_DA_SOMA = 5;
+/** Dia da ponta que não traz pelo menos isto fica fora do período. */
+const PONTA = 5;
+/** Soma que confirma o aviso. Em 5 dias, 40 mm no ERA5 são tão comuns quanto 50 mm no pluviômetro da A735 (9% das vezes). */
+const SOMOU = 50;
+const SOMOU_NO_ERA = 40;
+
+/** Quanto cada modelo soma do dia i ao j. Só entram os que têm todos os dias. */
+function somas(mm, i, j) {
+  const dias = mm.slice(i, j + 1);
+  const modelos = Object.keys(dias[0] || {}).filter((m) => dias.every((d) => existe(d?.[m])));
+  return modelos.map((m) => dias.reduce((s, d) => s + d[m], 0));
+}
+
+/**
+ * O período de 2 a 5 dias mais chuvoso da rodada, com ou sem dia seco no meio, ou null se a soma não chega ao amarelo.
+ * @param mm mm[k]: a chuva do dia k em cada modelo
+ */
+export function chuvaSomada(mm) {
+  const atinge = (i, j) => {
+    const v = somas(mm, i, j);
+    return v.length < 4 ? 0 : v.sort((a, b) => b - a)[Math.ceil(v.length / 3) - 1];
+  };
+  let melhor = null;
+  for (let j = 1; j < mm.length; j++) {
+    const i = Math.max(0, j - DIAS_DA_SOMA + 1);
+    const total = atinge(i, j);
+    if (total >= SOMA[0] && total > (melhor?.total ?? 0)) melhor = { de: i, ate: j, total };
+  }
+  if (!melhor) return null;
+  let { de, ate } = melhor;
+  while (de < ate && melhor.total - atinge(de + 1, ate) < PONTA) de++;
+  while (de < ate && melhor.total - atinge(de, ate - 1) < PONTA) ate--;
+  if (de === ate) return null; // é chuva de um dia só, que já tem o aviso dela
+  const total = atinge(de, ate);
+  if (total < SOMA[0]) return null;
+  const grau = nivel(total, SOMA);
+  const v = somas(mm, de, ate);
+  const doDia = (k) => atinge(k, k);
+  const dias = Array.from({ length: ate - de + 1 }, (_, i) => de + i);
+  const pico = dias.reduce((a, k) => (doDia(k) > doDia(a) ? k : a));
+  const limite = SOMA[grau - 1];
+  return { de, ate, pico, valor: total, nivel: grau, limite, quantos: v.filter((x) => x >= limite).length, total: v.length };
+}
+
+/** % dos períodos avisados no passado em que caiu mesmo a soma do amarelo, em passos de 10. */
+function acertoDaSoma(passado, { mm, mmEra }, nd) {
+  let avisados = 0;
+  let certos = 0;
+  for (let u = 1; u + ANTECEDENCIAS.length <= nd; u++) {
+    const p = chuvaSomada(ANTECEDENCIAS.map((k) => passado(u, k).mm));
+    if (!p) continue;
+    const soma = (serie) => {
+      let s = 0;
+      for (let d = u + p.de; d <= u + p.ate; d++) s += serie?.[d] ?? NaN;
+      return s;
+    };
+    const [estacao, era] = [soma(mm), soma(mmEra)];
+    if (!existe(estacao) && !existe(era)) continue;
+    avisados++;
+    if (existe(estacao) ? estacao >= SOMOU : era >= SOMOU_NO_ERA) certos++;
+  }
+  return emPassos(avisados, certos);
+}
+
 /** Quantas vezes cada regra avisou no passado, em cada antecedência, e em quantas aconteceu: [avisos, confirmados]. */
 export function conferir(regra, passado, real, nd) {
   return ANTECEDENCIAS.map((l) => {
@@ -147,13 +215,16 @@ function confirmados(placar, k) {
     avisos += a;
     certos += c;
   }
-  return avisos >= MIN_AVISOS ? Math.min(90, Math.max(10, Math.round((10 * certos) / avisos) * 10)) : null;
+  return emPassos(avisos, certos);
 }
+
+const emPassos = (avisos, certos) =>
+  avisos >= MIN_AVISOS ? Math.min(90, Math.max(10, Math.round((10 * certos) / avisos) * 10)) : null;
 
 /**
  * @param dia dia(k) da rodada atual
  * @param passado passado(u, k): o dia u + k como a rodada do dia u previa; com k negativo, o medido
- * @param real { max, min, umidade, forte, temporal, normal(d) } medidos, por dia
+ * @param real { max, min, umidade, forte, temporal, mm, mmEra, normal(d) } medidos, por dia
  * @returns [{ tipo, de, ate, pico, valor, nivel, quantos?, total?, limite?, acerto, comum, seguidos? }], com os dias contados a partir
  *   de hoje. acerto: % dos avisos assim que se confirmaram; comum: % de todos os dias em que isso acontece
  */
@@ -189,6 +260,23 @@ export function avisos({ dia, passado, real, nd }) {
       }
       saida.push(aviso);
     }
+  }
+  const somada = chuvaSomada(ANTECEDENCIAS.map((k) => dia(k)?.mm));
+  if (somada) {
+    // um aviso só: o do período absorve os dias de chuva forte que encostam nele, e fica com a cor mais grave
+    const dentro = saida.filter((a) => a.tipo === 'chuva' && a.ate >= somada.de - 1 && a.de <= somada.ate + 1);
+    for (const a of dentro) saida.splice(saida.indexOf(a), 1);
+    const { valor, ...resto } = somada;
+    const pior = dentro.sort((a, b) => b.nivel - a.nivel)[0];
+    saida.push({
+      tipo: 'acumulado',
+      ...resto,
+      valor: +valor.toFixed(1),
+      nivel: Math.max(somada.nivel, pior?.nivel ?? 1),
+      ...(pior && { pico: pior.pico, numDia: { quantos: pior.quantos, total: pior.total, limite: pior.limite } }),
+      acerto: acertoDaSoma(passado, real, nd),
+      comum: null,
+    });
   }
   // a volta do calor já está dita no aviso de calor
   const temCalor = (k) => saida.some((a) => a.tipo === 'calor' && k >= a.de && k <= a.ate);

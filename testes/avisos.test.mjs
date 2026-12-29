@@ -90,5 +90,38 @@ test('o aviso mais grave vem primeiro', () => {
   const lista = rodar({ 0: { max: 37.2 }, 5: { min: 1.5 } });
   const niveis = lista.map((a) => a.nivel);
   assert.equal(niveis[0], 4);
-  assert.deepEqual(niveis, [...niveis].sort((a, b) => b - a));
+  assert.deepEqual(
+    niveis,
+    [...niveis].sort((a, b) => b - a),
+  );
+});
+
+test('chuva em vários dias vira um aviso só, com o dia seco no meio', () => {
+  const todos = (x) => ({ mm: modelos([x, x, x, x, x, x]) });
+  const lista = rodar({ 0: todos(40), 1: todos(20), 3: todos(30) });
+  assert.deepEqual(
+    lista.map((a) => a.tipo),
+    ['acumulado'],
+  );
+  const [a] = lista;
+  assert.deepEqual([a.de, a.ate, a.pico, a.valor, a.nivel, a.limite, a.quantos], [0, 3, 0, 90, 2, 80, 6]);
+  assert.deepEqual(a.numDia, { quantos: 6, total: 6, limite: 30 });
+});
+
+test('soma fraca ou de um dia só não vira acumulado', () => {
+  const todos = (x) => ({ mm: modelos([x, x, x, x, x, x]) });
+  assert.equal(so(rodar({ 1: todos(15), 2: todos(15), 3: todos(15) }), 'acumulado').length, 0);
+  const umDia = rodar({ 2: todos(70), 4: todos(3) });
+  assert.deepEqual(
+    umDia.map((a) => [a.tipo, a.de, a.ate, a.nivel]),
+    [['chuva', 2, 2, 3]],
+  );
+  const dias = rodar({ 1: todos(18), 2: todos(18), 3: todos(18), 7: todos(25) });
+  assert.deepEqual(
+    dias.map((a) => [a.tipo, a.de, a.ate, a.nivel]),
+    [
+      ['acumulado', 1, 3, 1],
+      ['chuva', 7, 7, 1],
+    ],
+  );
 });
