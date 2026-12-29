@@ -92,16 +92,19 @@ function chuvaMedida(lista, nd) {
   return mm.map((x, d) => (horas[d] < 20 ? NaN : x));
 }
 
-/** Se houve temporal na estação: rajada de 50 km/h ou mais, ou 15 mm numa hora só. null sem medição que baste. */
+/**
+ * Se houve temporal na estação: rajada de 50 km/h ou mais, ou 15 mm numa hora só.
+ * Só conta dia com os dois sensores: sem pluviômetro (parado desde o fim de 2025), a chuva forte passaria por dia calmo.
+ */
 function temporalMedido(lista, nd) {
   const dias = Array.from({ length: nd }, () => ({ horas: 0, houve: false }));
   for (const [hora, r] of lista) {
     const dia = dias[diaDe(hora - 1) - D0];
-    if (!dia || !existe(r[COL.rajada])) continue;
+    if (!dia || !existe(r[COL.rajada]) || !existe(r[COL.chuva])) continue;
     dia.horas++;
     if (r[COL.rajada] * 3.6 >= 50 || r[COL.chuva] >= 15) dia.houve = true;
   }
-  return dias.map(({ horas, houve }) => (houve || horas >= 20 ? houve : null));
+  return dias.map(({ horas, houve }) => (horas >= 20 ? houve : null));
 }
 
 /** Quantos modelos preveem chuva, de quantos, a mediana deles e a chance de chover, em %. */
