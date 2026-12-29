@@ -48,6 +48,7 @@ function desenhar() {
     return;
   }
   escreverManchete(dias);
+  desenharAvisos(dias);
   desenharDias(dias);
   desenharModelos(dias);
   desenharErros();
@@ -77,6 +78,61 @@ function escreverManchete(dias) {
     );
   frases.push(`Atualizada em ${momento(previsao.em)}.`);
   $('pv-p').textContent = frases.join(' ');
+}
+
+/* ---------- avisos ---------- */
+const COR_DO_AVISO = { calor: 'laranja', subida: 'laranja', seco: 'laranja' }; // os outros, azul
+
+/** Título e explicação de cada aviso. p é o dia mais forte dele. */
+const TEXTO_DO_AVISO = {
+  calor: (a, p) => [
+    a.seguidos >= 5 ? 'Onda de calor' : 'Calor fora do normal',
+    `Máxima de até ${graus(p.max.v)}, com normal de ${graus(normalDe(p)?.[0])}. ` +
+      (a.total ? `${a.quantos} de ${a.total} modelos preveem 5 °C ou mais acima do normal. ` : '') +
+      (a.seguidos > a.ate - a.de + 1 ? `Contando os dias já medidos, seriam ${a.seguidos} seguidos assim.` : ''),
+  ],
+  frio: (a, p) => [
+    'Frio fora do normal',
+    `Mínima de ${graus(p.min.v)} e máxima de ${graus(p.max.v)}, com normal de ${graus(normalDe(p)?.[1])} e ${graus(normalDe(p)?.[0])}.`,
+  ],
+  queda: (a, p) => ['Queda de temperatura', `A máxima cai ${graus(-a.valor)} em dois dias e chega a ${graus(p.max.v)}.`],
+  subida: (a, p) => ['Esquenta rápido', `A máxima sobe ${graus(a.valor)} em dois dias e chega a ${graus(p.max.v)}.`],
+  chuva: (a) => [
+    'Chuva forte',
+    `${a.quantos} de ${a.total} modelos preveem ${a.limite} mm ou mais no mesmo dia. O mais chuvoso prevê ${numero(a.valor, 0)} mm.`,
+  ],
+  temporal: (a) => [
+    'Temporal possível',
+    `A maioria dos modelos prevê chuva, com rajadas em torno de ${numero(a.valor, 0)} km/h.`,
+  ],
+  seco: (a) => ['Ar seco', `A umidade cai a cerca de ${numero(a.valor, 0)}% à tarde.`],
+};
+
+function desenharAvisos(dias) {
+  const lista = (previsao.avisos || []).filter((a) => TEXTO_DO_AVISO[a.tipo] && a.ate >= dias[0].k);
+  const doDia = (k) => dias.find((p) => p.k === k);
+  const itens = lista.flatMap((a) => {
+    const [de, ate] = [doDia(Math.max(a.de, dias[0].k)), doDia(a.ate)];
+    const pico = doDia(a.pico) || de;
+    if (!de || !ate) return [];
+    const [titulo, texto] = TEXTO_DO_AVISO[a.tipo](a, pico);
+    const quando = de === ate ? nomeDoDia(de.d) : `${nomeDoDia(de.d)} a ${nomeDoDia(ate.d).toLowerCase()}`;
+    const comum = existe(a.comum) ? ` É algo que acontece em ${Math.max(1, a.comum)}% dos dias.` : '';
+    const acerto = existe(a.acerto) ? `Avisos assim se confirmaram em cerca de ${a.acerto}% das vezes.${comum}` : '';
+    return cria(
+      'li',
+      { className: COR_DO_AVISO[a.tipo] || 'azul' },
+      cria('strong', {}, titulo),
+      cria('span', { className: 'quando' }, quando),
+      cria('p', {}, texto.trim()),
+      ...(acerto ? [cria('p', { className: 'suave' }, acerto)] : []),
+    );
+  });
+  $('pv-avisos').replaceChildren(...itens);
+  $('pv-avisos').hidden = !itens.length;
+  $('pv-calmo').hidden = Boolean(itens.length) || !previsao.avisos;
+  $('pv-calmo').textContent =
+    `Sem avisos até ${nomeDoDia(dias.at(-1).d)}: os modelos não indicam calor, frio, chuva forte, temporal, ar seco nem mudança brusca fora do comum.`;
 }
 
 /* ---------- os próximos dias ---------- */

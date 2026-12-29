@@ -6,15 +6,22 @@ import { existe } from '../site/js/numeros.js';
 export const CHOVE = 1;
 /** O ERA5 chuvisca demais: 2 mm nele acontecem com a mesma frequência que 1 mm no pluviômetro da A735 (22% dos dias). */
 const CHOVE_NO_ERA = 2;
+/** Da mesma forma, 16 mm no ERA5 são tão raros quanto 20 mm no pluviômetro (5% dos dias). */
+const FORTE = 20;
+const FORTE_NO_ERA = 16;
 const MIN_DIAS = 200;
 /** Segura os coeficientes perto de zero quando há poucos dias. */
 const FREIO = 1;
 
 /** Se choveu em cada dia: 1, 0 ou NaN. O pluviômetro vem primeiro; onde ele falhou, o ERA5. */
-export const choveu = (estacao, era) =>
+export const choveu = (estacao, era) => passou(estacao, era, CHOVE, CHOVE_NO_ERA);
+/** O mesmo para chuva forte, 20 mm ou mais no dia. */
+export const choveuForte = (estacao, era) => passou(estacao, era, FORTE, FORTE_NO_ERA).map((x) => (existe(x) ? x === 1 : null));
+
+const passou = (estacao, era, limite, limiteNoEra) =>
   Array.from(estacao, (mm, d) => {
-    if (existe(mm)) return mm >= CHOVE ? 1 : 0;
-    return existe(era?.[d]) ? +(era[d] >= CHOVE_NO_ERA) : NaN;
+    if (existe(mm)) return mm >= limite ? 1 : 0;
+    return existe(era?.[d]) ? +(era[d] >= limiteNoEra) : NaN;
   });
 
 const linha = ({ chuva, mm }) => [1, chuva, Math.log1p(mm)];

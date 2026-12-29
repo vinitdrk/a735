@@ -1,8 +1,9 @@
 // A previsão do site: prepara os dados para a combinação (combina.mjs), anota o que foi publicado e escreve o resultado.
 import { ANTECEDENCIAS, COL, INICIO_PREVISOES, MODELOS } from '../site/js/config.js';
 import { existe } from '../site/js/numeros.js';
-import { deIso, diaDe, horaLocal, iso, primeiroDia } from '../site/js/tempo.js';
-import { CHOVE, calibrar, choveu } from './chuva.mjs';
+import { deIso, diaDe, horaLocal, iso, partes, primeiroDia } from '../site/js/tempo.js';
+import { avisos, mediana } from './avisos.mjs';
+import { CHOVE, calibrar, choveu, choveuForte } from './chuva.mjs';
 import { combinar } from './combina.mjs';
 import { RESUMOS, resumirDia } from './dia.mjs';
 import { RODADA_VELHA } from './previsoes.mjs';
@@ -60,9 +61,9 @@ function tempoPrevisto(valorDe) {
   return { chuva: media('mm', (x) => (x >= CHOVE ? 1 : 0)), mm: media('mm'), sol: media('sol'), orvalho: media('orvalho') };
 }
 
-/** Máxima e mínima medidas. O INMET dá os extremos da hora que terminou: o dia vai da 1h à meia-noite. */
+/** Máxima, mínima e menor umidade medidas. O INMET dá os extremos da hora que terminou: o dia vai da 1h à meia-noite. */
 function extremosMedidos(lista, nd) {
-  const medido = { max: vazia(nd), min: vazia(nd) };
+  const medido = { max: vazia(nd), min: vazia(nd), umidade: vazia(nd) };
   const horas = new Uint8Array(nd);
   for (const [hora, r] of lista) {
     const dia = diaDe(hora - 1) - D0;
@@ -71,9 +72,10 @@ function extremosMedidos(lista, nd) {
     if (dia < 0 || dia >= nd || !existe(max) || !existe(min)) continue;
     medido.max[dia] = horas[dia] ? Math.max(medido.max[dia], max) : max;
     medido.min[dia] = horas[dia] ? Math.min(medido.min[dia], min) : min;
+    if (existe(r[COL.umidade])) medido.umidade[dia] = Math.min(r[COL.umidade], horas[dia] ? medido.umidade[dia] : Infinity);
     horas[dia]++;
   }
-  for (let d = 0; d < nd; d++) if (horas[d] < 20) medido.max[d] = medido.min[d] = NaN;
+  for (let d = 0; d < nd; d++) if (horas[d] < 20) medido.max[d] = medido.min[d] = medido.umidade[d] = NaN;
   return medido;
 }
 
@@ -90,10 +92,16 @@ function chuvaMedida(lista, nd) {
   return mm.map((x, d) => (horas[d] < 20 ? NaN : x));
 }
 
-function mediana(lista) {
-  const a = [...lista].sort((x, y) => x - y);
-  const meio = a.length >> 1;
-  return a.length % 2 ? a[meio] : (a[meio - 1] + a[meio]) / 2;
+/** Se houve temporal na estação: rajada de 50 km/h ou mais, ou 15 mm numa hora só. null sem medição que baste. */
+function temporalMedido(lista, nd) {
+  const dias = Array.from({ length: nd }, () => ({ horas: 0, houve: false }));
+  for (const [hora, r] of lista) {
+    const dia = dias[diaDe(hora - 1) - D0];
+    if (!dia || !existe(r[COL.rajada])) continue;
+    dia.horas++;
+    if (r[COL.rajada] * 3.6 >= 50 || r[COL.chuva] >= 15) dia.houve = true;
+  }
+  return dias.map(({ horas, houve }) => (houve || horas >= 20 ? houve : null));
 }
 
 /** Quantos modelos preveem chuva, de quantos, a mediana deles e a chance de chover, em %. */
@@ -120,9 +128,10 @@ function anotar(livro, proximas, hoje) {
 /**
  * @param meses previsões por variável e mês: { temperature_2m: { '2026-12': { d: { modelo: { antecedência: [...] } } } } }
  * @param prox o que cada modelo prevê para hoje e os próximos 7 dias
+ * @param normal [máxima, mínima] de cada mês do ano
  * @returns {{previsao: object, combinada: object}} a página Previsão e as séries para o ranking
  */
-export async function previsaoPropria({ meses, lista, hoje, era5, prox, rodadas }) {
+export async function previsaoPropria({ meses, lista, hoje, era5, prox, rodadas, normal }) {
   const nd = hoje - D0;
   const livro = await lerJson(LIVRO, { max: {}, min: {} });
   const emitidas = { max: {}, min: {} };
@@ -142,14 +151,16 @@ export async function previsaoPropria({ meses, lista, hoje, era5, prox, rodadas 
     Array.from({ length: nd }, (_, d) => tempoPrevisto((resumo, m) => F[resumo][l][m]?.[d])),
   );
   const proximos = prox.map((p) => ({ ...p, tempo: tempoPrevisto((resumo, m) => p[resumo][m]) }));
-  const real = choveu(chuvaMedida(lista, nd), era?.chuva);
+  const chuva = chuvaMedida(lista, nd);
+  const real = choveu(chuva, era?.chuva);
+  const medido = extremosMedidos(lista, nd);
   const chances = proximos.map((p, k) => calibrar(tempo[k], real)(p.tempo));
   const R = combinar({
     d0: D0,
     nd,
     F,
     tempo,
-    est: extremosMedidos(lista, nd),
+    est: medido,
     era,
     hoje: nd,
     prox: proximos,
@@ -168,12 +179,39 @@ export async function previsaoPropria({ meses, lista, hoje, era5, prox, rodadas 
     serie[d] = x;
   });
 
+  const normalDe = (d) => normal[partes(D0 + d).mes];
+  const semConjunto = (valorDe) => Object.fromEntries(SEM_CONJUNTO.map((m) => [m, valorDe(m)]));
+  const EM_CADA_MODELO = ['mm', 'umidade', 'rajada'];
+  /** O dia u + k como a rodada do dia u previa; antes dela, o que foi medido. */
+  const passado = (u, k) => {
+    const d = u + k;
+    if (k < 0) return { max: medido.max[d], min: medido.min[d], normal: normalDe(d) };
+    const modelos = Object.fromEntries(EM_CADA_MODELO.map((resumo) => [resumo, semConjunto((m) => F[resumo][k][m]?.[d])]));
+    return { max: R.serie.max[k][d], min: R.serie.min[k][d], ...modelos, normal: normalDe(d) };
+  };
+  const agora = (k) => {
+    if (k < 0) return passado(nd, k);
+    const modelos = Object.fromEntries(EM_CADA_MODELO.map((resumo) => [resumo, semConjunto((m) => prox[k]?.[resumo][m])]));
+    const { max, min } = R.prox[k] || {};
+    // cada modelo sem o viés e com o mesmo ajuste da combinada
+    const maximas = Object.values(max?.m || {}).map(([x]) => x + (max.ajuste ?? 0));
+    return { max: max?.v, min: min?.v, maximas, ...modelos, normal: normalDe(nd + k) };
+  };
+
+  const acontecido = {
+    ...medido,
+    forte: choveuForte(chuva, era?.chuva),
+    temporal: temporalMedido(lista, nd),
+    normal: normalDe,
+  };
+
   const umaCasa = (mm) => Object.fromEntries(Object.entries(mm).map(([m, x]) => [m, +x.toFixed(1)]));
   const atual = {
     em: AGORA,
     hoje: iso(hoje),
     rodadas,
     velha: RODADA_VELHA,
+    avisos: normal ? avisos({ dia: agora, passado, real: acontecido, nd }) : [],
     prox: prox.map((p, k) => ({
       dia: iso(hoje + k),
       max: R.prox[k]?.max || null,

@@ -175,6 +175,7 @@ export async function montar({ lista, hoje, eras, era5, normalEra, prox, rodadas
   await mkdir(`${SAIDA}/dados`, { recursive: true });
 
   const { meses, inicioWN3 } = await reunirMeses(futuras);
+  const clima = climatologia({ lista, extras: era5?.dias, eras, normalEra });
   // a combinação lê as séries antes de elas serem compactadas
   const arquivos = {};
   try {
@@ -185,6 +186,7 @@ export async function montar({ lista, hoje, eras, era5, normalEra, prox, rodadas
       era5,
       prox,
       rodadas,
+      normal: (clima.completa || clima.medida).normal,
     });
     arquivos.previsao = await publicar('previsao', previsao);
     const compactas = Object.fromEntries(
@@ -199,7 +201,7 @@ export async function montar({ lista, hoje, eras, era5, normalEra, prox, rodadas
   completarFuturoDoWN3(meses, hoje);
   Object.assign(arquivos, await publicarPrevisoes(meses));
   arquivos.obs = await publicarMedicoes(lista, era5?.horas || []);
-  arquivos.estacao = await publicar('estacao', climatologia({ lista, extras: era5?.dias, eras, normalEra }));
+  arquivos.estacao = await publicar('estacao', clima);
 
   const codigo = await publicarCodigo();
   const indice = {

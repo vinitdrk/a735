@@ -13,6 +13,8 @@ export const RESUMOS = {
   min: { api: 'temperature_2m', comeca: 0, resumir: (h) => Math.min(...h) },
   mm: { api: 'precipitation', comeca: 1, resumir: soma }, // a chuva de cada hora é a da hora que terminou
   sol: { api: 'shortwave_radiation', comeca: 0, resumir: media },
+  umidade: { api: 'relative_humidity_2m', comeca: 0, resumir: (h) => Math.min(...h) },
+  rajada: { api: 'wind_gusts_10m', comeca: 0, resumir: (h) => Math.max(...h) },
   orvalho: { api: 'dew_point_2m', comeca: 0, resumir: media },
 };
 

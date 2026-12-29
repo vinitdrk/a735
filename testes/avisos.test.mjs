@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { avisos } from '../robo/avisos.mjs';
+
+const ND = 400;
+const NORMAL = [32, 20];
+const modelos = (valores) => Object.fromEntries(valores.map((x, i) => [`m${i}`, x]));
+const comum = { max: 32, min: 20, normal: NORMAL, mm: modelos([0, 0, 0, 0, 0, 0]), umidade: modelos([50, 50, 50, 50]) };
+comum.rajada = modelos([20, 20, 20]);
+
+/** Avisos de uma rodada em que só mudam os dias dados. No passado, nada de anormal foi previsto nem aconteceu. */
+function rodar(dias, medidos = {}) {
+  const cheio = (x) => new Float32Array(ND).fill(x);
+  const real = { max: cheio(32), min: cheio(20), umidade: cheio(50), forte: Array(ND).fill(false) };
+  Object.assign(real, { temporal: Array(ND).fill(false), normal: () => NORMAL });
+  for (const [k, max] of Object.entries(medidos)) real.max[ND + +k] = max;
+  const passado = (u, k) => (k < 0 ? { max: real.max[u + k], min: 20, normal: NORMAL } : comum);
+  const dia = (k) => (k < 0 ? passado(ND, k) : { ...comum, maximas: [32, 32], ...dias[k] });
+  return avisos({ dia, passado, real, nd: ND });
+}
+const so = (lista, tipo) => lista.filter((a) => a.tipo === tipo);
+
+test('semana comum não tem aviso', () => assert.deepEqual(rodar({}), []));
+
+test('calor junta os dias seguidos, conta os já medidos e quantos modelos concordam', () => {
+  const quente = (max) => ({ max, maximas: [38, 37, 36] });
+  const lista = rodar({ 0: quente(37), 1: quente(39), 2: quente(38) }, { '-1': 38, '-2': 37.5, '-3': 33 });
+  const [calor] = so(lista, 'calor');
+  assert.deepEqual([calor.de, calor.ate, calor.pico, calor.seguidos], [0, 2, 1, 5]);
+  assert.deepEqual([calor.quantos, calor.total], [2, 3]);
+  assert.equal(so(lista, 'subida').length, 0, 'a subida já está dita no calor');
+});
+
+test('chuva forte precisa de um terço dos modelos', () => {
+  assert.equal(so(rodar({ 3: { mm: modelos([60, 0, 0, 0, 0, 0]) } }), 'chuva').length, 0);
+  const [chuva] = so(rodar({ 3: { mm: modelos([60, 25, 0, 0, 0, 0]) } }), 'chuva');
+  assert.deepEqual([chuva.de, chuva.quantos, chuva.total, chuva.valor], [3, 2, 6, 60]);
+});
+
+test('queda compara com dois dias antes, medidos se já passaram', () => {
+  const [queda] = so(rodar({ 0: { max: 27 }, 1: { max: 27 }, 2: { max: 27 } }, { '-1': 34, '-2': 34 }), 'queda');
+  assert.deepEqual([queda.de, queda.ate, queda.valor], [0, 1, -7]);
+});
+
+test('temporal pede chuva e rajada; rajada sozinha não basta', () => {
+  const rajada = modelos([45, 50, 42]);
+  assert.equal(so(rodar({ 2: { rajada } }), 'temporal').length, 0);
+  assert.equal(so(rodar({ 2: { rajada, mm: modelos([5, 5, 5, 0, 0, 0]) } }), 'temporal').length, 1);
+});
+
+test('falta de modelos não vira aviso nem erro', () =>
+  assert.deepEqual(rodar({ 4: { max: null, min: null, mm: {}, umidade: {}, rajada: {} } }), []));
