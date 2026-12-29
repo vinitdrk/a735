@@ -3,8 +3,11 @@
 import { ANTECEDENCIAS } from '../site/js/config.js';
 import { existe } from '../site/js/numeros.js';
 
-/** Dias seguidos de calor, 5 °C acima da média do mês, para o INMET chamar de onda de calor. Onda é laranja, no mínimo. */
-export const DIAS_DE_ONDA = 5;
+/**
+ * Dias seguidos de calor, 5 °C acima do normal, que garantem cada cor, como nos avisos do INMET: de 3 a 5 dias, laranja; mais de
+ * 5, vermelho. Em 15 anos medidos na A735, houve 17 episódios de 3 dias ou mais, e só 2 passaram de 5.
+ */
+const DURACAO = { laranja: 3, vermelho: 6 };
 /** Com menos avisos no passado que isto, não dá para dizer com que frequência eles se confirmam. */
 const MIN_AVISOS = 10;
 
@@ -256,7 +259,8 @@ export function avisos({ dia, passado, real, nd }) {
         const { maximas = [], normal } = dia(pico);
         Object.assign(aviso, { quantos: maximas.filter((x) => x >= normal[0] + 5).length, total: maximas.length });
         aviso.seguidos = diasSeguidos(real, nd, de) + ate - de + 1;
-        if (aviso.seguidos >= DIAS_DE_ONDA) aviso.nivel = Math.max(2, aviso.nivel);
+        const pelaDuracao = aviso.seguidos >= DURACAO.vermelho ? 3 : aviso.seguidos >= DURACAO.laranja ? 2 : 1;
+        aviso.nivel = Math.max(pelaDuracao, aviso.nivel);
       }
       saida.push(aviso);
     }

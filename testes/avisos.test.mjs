@@ -81,9 +81,18 @@ test('nível da chuva: conta os modelos que chegam ao limite da cor', () => {
   assert.deepEqual([b.nivel, b.limite, b.quantos], [4, 80, 2]);
 });
 
-test('onda de calor é laranja mesmo quando cada dia seria amarelo', () => {
-  const dias = Object.fromEntries([0, 1, 2, 3, 4].map((k) => [k, { max: 37.3 }]));
-  assert.deepEqual([rodar(dias)[0].nivel, rodar({ 0: dias[0] })[0].nivel], [2, 1]);
+test('calor que dura sobe de cor: laranja com 3 dias seguidos, vermelho com 6, contando os medidos', () => {
+  const calor = (n, medidos) =>
+    so(rodar(Object.fromEntries(Array.from({ length: n }, (_, k) => [k, { max: 37.3 }])), medidos), 'calor')[0].nivel;
+  assert.deepEqual(
+    [1, 2, 3, 5, 6].map((n) => calor(n)),
+    [1, 1, 2, 2, 3],
+  );
+  assert.equal(calor(4, { '-1': 38, '-2': 38 }), 3);
+});
+
+test('nível não arredonda: 6,9 °C acima do normal ainda é laranja', () => {
+  assert.equal(so(rodar({ 1: { max: 38.9 } }), 'calor')[0].nivel, 2);
 });
 
 test('o aviso mais grave vem primeiro', () => {
