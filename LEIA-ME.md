@@ -1,6 +1,6 @@
 # Validação A735
 
-Site que compara previsões do Open-Meteo com as medições da estação A735 do INMET (José Bonifácio, SP), mostra uma previsão própria que combina os modelos e a climatologia da estação. Um robô no GitHub Actions coleta os dados e publica o site sozinho. Ele é chamado de hora em hora, no minuto 37, mas o GitHub atrasa ou pula várias dessas chamadas. O repositório só guarda dados novos a cada 5 horas, para não crescer à toa.
+Site que compara previsões do Open-Meteo com as medições da estação A735 do INMET (José Bonifácio, SP), mostra uma previsão própria que combina os modelos e a climatologia da estação. Um robô no GitHub Actions coleta os dados e publica o site sozinho. Ele é chamado de hora em hora, no minuto 42, mas o GitHub atrasa ou pula várias dessas chamadas. O repositório só guarda dados novos a cada 5 horas, para não crescer à toa.
 
 ## No dia a dia
 

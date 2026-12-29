@@ -2,8 +2,8 @@ name: Atualizar site
 on:
   schedule:
     # De hora em hora. O GitHub atrasa as execuções agendadas em horas e pula muitas: pedindo mais, o site não fica tanto tempo
-    # parado. O minuto 37 é depois de chegar a leitura da última hora.
-    - cron: '37 * * * *'
+    # parado. A leitura de cada hora chega à rede por volta do minuto 36.
+    - cron: '42 * * * *'
   push:
     branches: [main]
   workflow_dispatch:
