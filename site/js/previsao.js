@@ -78,7 +78,8 @@ function desenhar() {
   }
   escreverManchete(dias);
   desenharAvisos(dias);
-  desenharDias(dias);
+  $('pv-dias').replaceChildren(...linhasDosDias(dias));
+  desenharLonge(dias);
   desenharModelos(dias);
   desenharErros();
 }
@@ -193,7 +194,8 @@ function escalaDos(dias) {
   return { a, b };
 }
 
-function desenharDias(dias) {
+/** Uma linha por dia, com o eixo na primeira. */
+function linhasDosDias(dias) {
   const { a, b } = escalaDos(dias);
   const x = (v) => `${((v - a) / (b - a)) * 100}%`;
   const grade = [];
@@ -255,7 +257,7 @@ function desenharDias(dias) {
           ...faixa(fMin),
           ...medida(p.min),
           ...(n ? [['Normal do mês', `${numero(n[1], 1)} e ${umaCasa(n[0])}`]] : []),
-          ...(p.chuva ? [['Preveem chuva', `${p.chuva[0]} de ${p.chuva[1]} modelos`]] : []),
+          ...(existe(p.chuva?.[1]) ? [['Preveem chuva', `${p.chuva[0]} de ${p.chuva[1]} modelos`]] : []),
         ],
       }),
     });
@@ -271,7 +273,27 @@ function desenharDias(dias) {
       grau(p.max.v, 'máxima'),
     );
   });
-  $('pv-dias').replaceChildren(linhaDoEixo, ...linhas);
+  return [linhaDoEixo, ...linhas];
+}
+
+/* ---------- previsão estendida ---------- */
+/** Os dias depois do último da previsão principal, até o 15º. Ficam fora dos alertas, da imagem e do arquivo para aplicativos. */
+function desenharLonge(dias) {
+  const ultimo = dias.at(-1).d;
+  const longe = (previsao.longe || [])
+    .map((p) => ({ ...p, d: deIso(p.dia), chuva: [0, null, null, p.chuva] }))
+    .filter((p) => p.d > ultimo);
+  $('mo-longe').hidden = !longe.length;
+  if (!longe.length) return;
+  $('lo-t').textContent = `Previsão estendida, até ${diaCurto(longe.at(-1).d).split(' ')[1]}`;
+  $('lo-p').textContent = 'Uma tendência para os dias seguintes. Quanto mais longe, mais ela se aproxima do normal do mês.';
+  $('lo-dias').replaceChildren(...linhasDosDias(longe));
+  $('lo-aviso').replaceChildren(
+    cria('strong', {}, 'Esta parte não é confiável.'),
+    ' Em testes com previsões de maio a dezembro de 2026, a máxima errou em média 2,3 °C com 8 dias de antecedência e 3,1 °C com 14. ' +
+      'Repetir o normal do mês erraria 3,2 °C. Use só para ver se a tendência é de mais calor, frio ou chuva, nunca para escolher um dia. ' +
+      'Estes dias não geram alertas.',
+  );
 }
 
 /* ---------- modelos ---------- */

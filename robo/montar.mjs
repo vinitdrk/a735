@@ -176,7 +176,7 @@ export function prepararPagina(html, pasta, indice) {
 
 /* ---------- tudo junto ---------- */
 
-export async function montar({ lista, hoje, eras, era5, normalEra, prox, rodadas, futuras }) {
+export async function montar({ lista, hoje, eras, era5, normalEra, prox, longe, rodadas, futuras }) {
   await rm(SAIDA, { recursive: true, force: true });
   await mkdir(`${SAIDA}/dados`, { recursive: true });
 
@@ -193,6 +193,7 @@ export async function montar({ lista, hoje, eras, era5, normalEra, prox, rodadas
       hoje,
       era5,
       prox,
+      longe,
       rodadas,
       normal,
     });

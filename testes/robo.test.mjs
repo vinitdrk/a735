@@ -213,6 +213,21 @@ test('o robô inteiro: coleta, grava e monta um site coerente', { timeout: 120e3
     };
     assert.ok((await doMes(0)).some(Number.isFinite));
     assert.deepEqual(await doMes(1), await doMes(0));
+    // sem 7 dias de histórico não há combinada nem estendida, e os dias distantes não entram nas previsões do ranking
+    const { prox, longe } = await ler(`previsao.${indice.arquivos.previsao}.json`);
+    assert.deepEqual([prox.length, prox[1].max, longe], [8, null, []]);
+    assert.equal(indice.arquivos.temperature_2m['2024-02'], undefined);
+    // do 10º ao 15º dia só entram os modelos que chegam lá, e só da rodada atual
+    const codigo = `
+      import { coletarLonge, proximosDias } from './robo/previsoes.mjs';
+      const hoje = ${deIso('2024-01-20')};
+      await coletarLonge(hoje, {});
+      const dias = await proximosDias(hoje, { horas: {} }, new Set(['gfs_seamless', 'icon_seamless']));
+      console.log(JSON.stringify(dias.map((d) => [Object.keys(d.max), Object.keys(d.mm)])));`;
+    const saida = await promisify(execFile)('node', ['--input-type=module', '-e', codigo], { cwd: pasta, env });
+    const dias = JSON.parse(saida.stdout);
+    assert.equal(dias.length, 15);
+    for (const dia of dias.slice(9)) assert.deepEqual(dia, [['gfs_seamless'], ['gfs_seamless']]);
     const completado = JSON.parse(await readFile(join(pasta, 'dados/dias/2024-01-10.json'), 'utf8'));
     assert.deepEqual(Object.keys(completado.v.temperature_2m), [novo], 'o modelo novo ganha os dias antigos');
     assert.equal(JSON.parse(await readFile(join(pasta, 'dados/modelos.json'), 'utf8'))[novo], '2024-01-01');

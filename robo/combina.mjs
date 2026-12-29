@@ -159,10 +159,11 @@ function avaliacao({ B, F, C, medido, hoje }) {
  * @param est medido na estação; era: ERA5 ajustado, para o que ela não mediu
  * @param hoje índice do dia de hoje
  * @param prox prox[k]: rodada atual para hoje + k, com { max: { modelo: valor }, min, tempo }
+ * @param longe os dias depois do último de prox, no mesmo formato
  * @param emitidas emitidas[variável][antecedência][dia]: o que o site publicou
  */
-export function combinar({ d0, nd, F, tempo, est, era, hoje, prox, emitidas }) {
-  const saida = { serie: {}, erro: {}, prox: [] };
+export function combinar({ d0, nd, F, tempo, est, era, hoje, prox, longe = [], emitidas }) {
+  const saida = { serie: {}, erro: {}, prox: [], longe: [] };
   for (const v of ['max', 'min']) {
     saida.serie[v] = [];
     saida.erro[v] = [];
@@ -173,6 +174,7 @@ export function combinar({ d0, nd, F, tempo, est, era, hoje, prox, emitidas }) {
     const faixaCom = []; // por antecedência: do desacordo entre os modelos à faixa de 80%
     const atuais = [];
     let vespera = null; // a antecedência anterior: a mesma rodada, um dia antes
+    let ultima = null; // a receita da maior antecedência, que a previsão estendida repete
     for (const l of ANTECEDENCIAS) {
       // etapa 1: a média dos modelos em cada dia do passado e na rodada atual
       const historico = new Historico({ F: F[v][l], l, real, chegam, menores });
@@ -241,7 +243,17 @@ export function combinar({ d0, nd, F, tempo, est, era, hoje, prox, emitidas }) {
 
       menores.unshift(historico);
       vespera = juntos;
+      ultima = { historico, traco, corrigir };
     }
+    // não há previsões guardadas para mais longe: valem o viés, os pesos e o ajuste da maior antecedência
+    let ontem = [atuais.at(-1), prox.at(-1)?.tempo];
+    longe.forEach((p, i) => {
+      const atual = ultima.historico.juntar(p[v], hoje);
+      const x = ultima.traco(hoje + prox.length + i, atual, p.tempo, ...ontem);
+      const ajuste = x && ultima.corrigir(x, hoje);
+      saida.longe[i] = { ...saida.longe[i], [v]: atual ? atual.valor + (ajuste ?? 0) : null };
+      ontem = [atual, p.tempo];
+    });
     // a faixa de hoje usa os erros de 1 dia antes: os do próprio dia só valem para as últimas horas
     atuais.forEach((atual, k) => {
       const lados = atual && faixaCom[Math.max(1, k)](atual.desacordo);

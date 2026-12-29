@@ -90,11 +90,30 @@ const HORARIAS = APIS.flatMap((api) => ANTECEDENCIAS.map((l) => nomeNaApi(api, l
  * Vão para o site, mas não para o repositório, que cresceria à toa. Map: dia → { variável: { modelo: { 0: [24 valores] } } }
  */
 export const futuras = new Map();
-function guardarFutura(dia, hora, api, modelo, valor) {
-  if (!futuras.has(dia)) futuras.set(dia, {});
-  const serie = (((futuras.get(dia)[api] ??= {})[modelo] ??= {})[0] ??= Array(24).fill(null));
+function guardarFutura(dia, hora, api, modelo, valor, onde = futuras) {
+  if (!onde.has(dia)) onde.set(dia, {});
+  const serie = (((onde.get(dia)[api] ??= {})[modelo] ??= {})[0] ??= Array(24).fill(null));
   serie[hora - inicioDoDia(dia)] = valor;
 }
+
+/** O mesmo, para os dias que só a previsão estendida usa. */
+const longe = new Map();
+/** Dias da previsão principal e, contando com eles, da estendida. */
+export const DIAS = 8;
+export const DIAS_ESTENDIDA = 15;
+/** Modelos que passam do 8º dia. O GEM e o GSM param no 10º. */
+const LONGOS = [
+  WN3,
+  AIFS_CONJUNTO,
+  'ecmwf_ifs',
+  'ecmwf_aifs025_single',
+  'gfs_seamless',
+  'ncep_aigfs025',
+  'gem_seamless',
+  'jma_seamless',
+];
+/** No 15º dia a rodada do ECMWF das 0Z termina às 21h daqui: o que falta não muda a máxima nem a mínima. */
+const HORAS_LONGE = 20;
 
 /**
  * Busca de um modelo os dias a…b, com todas as variáveis e antecedências.
@@ -260,25 +279,46 @@ export async function atualizarAIFSconjunto(hoje) {
   console.log(`AIFS conjunto: ${trocados} valores da rodada atual`);
 }
 
+/** Os dias que faltam para a previsão estendida, só da rodada atual. Se um modelo falhar, os outros bastam. */
+export async function coletarLonge(hoje, { rotaWN3 }) {
+  const [a, b] = [hoje + DIAS + 1, hoje + DIAS_ESTENDIDA];
+  for (const id of LONGOS) {
+    if (semTempo()) return;
+    const rota = id === WN3 ? rotaWN3 : id === AIFS_CONJUNTO ? `${CONJUNTOS}/v1/ensemble` : undefined;
+    const apis = APIS.filter((api) => !SEM_RAJADA(id, api));
+    try {
+      const H = await pedir(`hourly=${apis.join(',')}&models=${id}&start_date=${iso(a)}&end_date=${iso(b)}`, rota);
+      H.time.forEach((t, i) => {
+        const hora = t / 3600;
+        for (const api of apis) if (existe(H[api]?.[i])) guardarFutura(diaDe(hora), hora, api, id, H[api][i], longe);
+      });
+    } catch (e) {
+      aviso(`previsão estendida, ${id}: ${e.message}`);
+    }
+  }
+}
+
 /**
- * O que a rodada atual de cada modelo prevê para hoje e os próximos 7 dias: dias[k][resumo][modelo].
+ * O que a rodada atual de cada modelo prevê para hoje e os dias seguintes, até o último da estendida: dias[k][resumo][modelo].
  * Usa o que acabou de ser coletado. Modelo que não respondeu agora ou com rodada velha fica de fora.
  */
 export async function proximosDias(hoje, { horas }, responderam) {
-  const dias = Array.from({ length: 8 }, () => Object.fromEntries(Object.keys(RESUMOS).map((nome) => [nome, {}])));
-  const serieDe = async (dia, api, modelo) =>
-    crivo(api, futuras.get(dia)?.[api]?.[modelo]?.[0] ?? (await abrir(dia)).v[api]?.[modelo]?.[0] ?? []) || [];
+  const dias = Array.from({ length: DIAS_ESTENDIDA }, () => Object.fromEntries(Object.keys(RESUMOS).map((nome) => [nome, {}])));
+  const serieDe = async (dia, api, modelo) => {
+    const futura = (futuras.get(dia) ?? longe.get(dia))?.[api]?.[modelo]?.[0];
+    return crivo(api, futura ?? (dia > hoje + DIAS ? [] : ((await abrir(dia)).v[api]?.[modelo]?.[0] ?? []))) || [];
+  };
   for (const { id } of MODELOS) {
     if (!responderam.has(id)) continue;
     if (existe(horas[id]) && AGORA_H - horas[id] > RODADA_VELHA) {
       aviso(`${id}: rodada com mais de ${RODADA_VELHA} h, fora da combinada`);
       continue;
     }
-    for (let k = 0; k < 8; k++)
+    for (let k = 0; k < DIAS_ESTENDIDA; k++)
       for (const [nome, { api, comeca }] of Object.entries(RESUMOS)) {
         const doDia = (await serieDe(hoje + k, api, id)).slice(comeca);
         const doSeguinte = comeca ? (await serieDe(hoje + k + 1, api, id)).slice(0, comeca) : [];
-        const valor = resumirDia(nome, [...doDia, ...doSeguinte].filter(existe));
+        const valor = resumirDia(nome, [...doDia, ...doSeguinte].filter(existe), k < DIAS ? undefined : HORAS_LONGE);
         if (valor !== null) dias[k][nome][id] = valor;
       }
   }

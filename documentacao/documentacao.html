@@ -48,7 +48,7 @@ svg .s { fill: var(--suave); }
 
 <h1>A735: como o site funciona</h1>
 <p class="lide">Documentação do site que confere modelos de previsão do tempo contra a estação do INMET em José Bonifácio (SP) e publica uma previsão própria.</p>
-<p>Site: <a href="https://vinitdrk.github.io/a735/">vinitdrk.github.io/a735</a>. Código e dados: <a href="https://github.com/vinitdrk/a735">github.com/vinitdrk/a735</a>. Texto da versão 3.3, de 29 de dezembro de 2026. Os números de acerto são dessa data e mudam com o tempo; os atuais estão no site.</p>
+<p>Site: <a href="https://vinitdrk.github.io/a735/">vinitdrk.github.io/a735</a>. Código e dados: <a href="https://github.com/vinitdrk/a735">github.com/vinitdrk/a735</a>. Texto da versão 3.4, de 29 de dezembro de 2026. Os números de acerto são dessa data e mudam com o tempo; os atuais estão no site.</p>
 
 <ol class="sumario">
 <li><a href="#s1">1. O que o site responde</a></li>
@@ -70,7 +70,7 @@ svg .s { fill: var(--suave); }
 <thead><tr><th>Aba</th><th>Pergunta</th><th>O que mostra</th></tr></thead>
 <tbody>
 <tr><th>Validação</th><td>Qual modelo mais acerta aqui?</td><td>Ranking por variável, período e dias de antecedência, com curvas, erro por hora e por situação do tempo.</td></tr>
-<tr><th>Previsão</th><td>Como vai ser a semana?</td><td>Máxima, mínima e chance de chuva de 8 dias, com margem de erro, alertas e o que cada modelo prevê.</td></tr>
+<tr><th>Previsão</th><td>Como vai ser a semana?</td><td>Máxima, mínima e chance de chuva de 8 dias, e uma tendência até o 15º, com margem de erro, alertas e o que cada modelo prevê.</td></tr>
 <tr><th>Climatologia</th><td>Isto é normal?</td><td>Médias de cada mês, extremos da estação e a série desde 1940: cada ano em anomalia ou no valor, tendência, 1940 contra 2040, El Niño e La Niña, eventos históricos, frentes frias e recordes.</td></tr>
 </tbody>
 </table>
@@ -157,6 +157,17 @@ svg .s { fill: var(--suave); }
 <li>AIGEFS e HGEFS: efeito quase nulo em 314 dias. GEML: só 17 dias de dados, com resultado misto.</li>
 <li>Aposentar algum modelo: tirando um por vez em 622 dias, nenhum atrapalhava o bastante para sair.</li>
 </ul>
+
+<h3>Previsão estendida</h3>
+<p>Do 9º ao 15º dia, numa parte separada e fechada, com o aviso de que não é confiável. Usa os modelos que chegam lá: WeatherNext 3, AIFS conjunto, IFS, AIFS, GFS e AIGFS até o fim, GEM e GSM até o 10º dia. Viés, pesos, ajuste e chance de chuva são os do 8º dia. Depois o resultado é puxado para o normal: fica 90% do desvio no 9º dia e 45% no 15º. A faixa nunca é mais estreita que a do 8º dia e, do 13º em diante, já é a de quem só soubesse a época do ano.</p>
+<table class="n">
+<thead><tr><th>Dias antes</th><th>8</th><th>9</th><th>10</th><th>11</th><th>12</th><th>13</th><th>14</th><th>Repetir o normal</th></tr></thead>
+<tbody>
+<tr><th>Erro da máxima (°C)</th><td>2,3</td><td>2,4</td><td>2,5</td><td>2,7</td><td>2,9</td><td>2,9</td><td>3,1</td><td>3,2</td></tr>
+<tr><th>Erro da mínima (°C)</th><td>1,6</td><td>1,7</td><td>1,7</td><td>2,0</td><td>2,0</td><td>2,0</td><td>2,1</td><td>2,1</td></tr>
+</tbody>
+</table>
+<p>É um teste com as rodadas de maio a dezembro de 2026 de IFS, AIFS, GFS e AIGFS, os quatro que têm rodadas inteiras guardadas. As médias de cenários ficaram fora dele. No 8º dia elas erram menos que os quatro, então o erro de verdade deve ser um pouco menor. Estes dias não entram nos alertas, na imagem nem no arquivo para aplicativos. O robô anota o que publica em <code>dados/estendida.json</code>, para conferir depois.</p>
 
 <h2 id="s6">6. Chance de chuva</h2>
 <p>É a chance de cair 1 mm ou mais em algum momento do dia. Uma regressão logística olha quantos modelos preveem chuva e quanto, e responde com que frequência choveu de verdade quando a previsão era parecida. Pesa mais quem costuma acertar a chuva daqui, com o erro elevado ao cubo: com 1 dia ou mais de antecedência, AIFS conjunto, AIGFS e AIFS somam mais de dois terços do peso. O resultado sai de 5 em 5%, entre 5 e 95%. Os milímetros são a mediana, com os mesmos pesos. Nos dias de 2025 com pluviômetro, a chance ficou 6% mais certeira do que com pesos iguais (nota de Brier).</p>
@@ -286,7 +297,7 @@ svg .s { fill: var(--suave); }
 <tr><td><code>dados/era5</code></td><td>ERA5 no ponto da estação</td></tr>
 <tr><td><code>dados/longa</code></td><td>ERA5 por dia de 1940 a 2019 e pluviômetros da região de 1940 a 2026. Índice do El Niño e modelos de clima. O robô só atualiza o índice</td></tr>
 <tr><td><code>dados/alertas.json</code></td><td>Os alertas publicados em cada dia</td></tr>
-<tr><td><code>dados/emitidas.json</code></td><td>O que o site publicou como previsão, para conferir depois</td></tr>
+<tr><td><code>dados/emitidas.json</code></td><td>O que o site publicou como previsão, para conferir depois. Os dias da previsão estendida ficam em <code>dados/estendida.json</code></td></tr>
 <tr><td><code>robo</code></td><td>Coleta e contas, em Node.js, sem bibliotecas externas</td></tr>
 <tr><td><code>site</code></td><td>A página: HTML, CSS e JavaScript, sem framework</td></tr>
 <tr><td><code>testes</code></td><td>Testes automáticos. Rodam com <code>npm test</code></td></tr>

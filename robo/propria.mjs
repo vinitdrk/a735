@@ -8,12 +8,15 @@ import { CHOVE, calibrar, choveu, choveuForte, errosNaChuva, ponderar } from './
 import { combinar } from './combina.mjs';
 import { RESUMOS, resumirDia } from './dia.mjs';
 import { receitaDoDia } from './dodia.mjs';
+import { estender } from './estendida.mjs';
 import { alertasPassados } from './passados.mjs';
 import { RODADA_VELHA } from './previsoes.mjs';
 import { AGORA, AGORA_H, gravar, lerJson } from './util.mjs';
 
 const LIVRO = 'dados/emitidas.json';
 const ULTIMA = 'dados/previsao.json';
+/** O que a previsão estendida disse, para conferir depois: { max: { dias antes: { dia: valor } }, min, chuva }. */
+const LIVRO_ESTENDIDA = 'dados/estendida.json';
 /** Até que hora do próprio dia a previsão publicada ainda conta como previsão. */
 const HORA_LIMITE = { max: 15, min: 6, chuva: 6 };
 const D0 = deIso(INICIO_PREVISOES);
@@ -79,11 +82,11 @@ function tempoPrevisto(valorDe) {
 }
 
 /** Máxima, mínima e menor umidade medidas. O INMET dá os extremos da hora que terminou: o dia vai da 1h à meia-noite. */
-function extremosMedidos(lista, nd) {
+function extremosMedidos(lista, nd, d0 = D0) {
   const medido = { max: vazia(nd), min: vazia(nd), umidade: vazia(nd) };
   const horas = new Uint8Array(nd);
   for (const [hora, r] of lista) {
-    const dia = diaDe(hora - 1) - D0;
+    const dia = diaDe(hora - 1) - d0;
     const max = r[1] ?? r[0];
     const min = r[2] ?? r[0];
     if (dia < 0 || dia >= nd || !existe(max) || !existe(min)) continue;
@@ -97,11 +100,11 @@ function extremosMedidos(lista, nd) {
 }
 
 /** Chuva medida em cada dia, da 1h à meia-noite. */
-function chuvaMedida(lista, nd) {
+function chuvaMedida(lista, nd, d0 = D0) {
   const mm = new Float64Array(nd);
   const horas = new Uint8Array(nd);
   for (const [hora, r] of lista) {
-    const dia = diaDe(hora - 1) - D0;
+    const dia = diaDe(hora - 1) - d0;
     if (dia < 0 || dia >= nd || !existe(r[COL.chuva])) continue;
     mm[dia] += r[COL.chuva];
     horas[dia]++;
@@ -167,13 +170,37 @@ function anotar(livro, proximas, hoje) {
   });
 }
 
+/** Os dias depois do último da previsão principal, com a chance de chuva que a conta dele daria. */
+async function previsaoEstendida({ dias, ultimo, chanceDe, longe, lista, hoje, normal }) {
+  if (!normal || !lista.length || !dias.length) return [];
+  const d0 = diaDe(lista[0][0]);
+  const n = hoje - d0;
+  const primeiro = hoje + ANTECEDENCIAS.length;
+  const linhas = estender({
+    dias: dias.map((p, i) => ({ ...p, chance: chanceDe(longe[i].mm) })),
+    primeiro,
+    piso: Object.fromEntries(['max', 'min'].map((v) => [v, ultimo?.[v]?.faixa?.map((x) => x - ultimo[v].v)])),
+    medido: { ...extremosMedidos(lista, n, d0), chuva: chuvaMedida(lista, n, d0) },
+    d0,
+    normal,
+  });
+  const livro = await lerJson(LIVRO_ESTENDIDA, {});
+  linhas.forEach(({ dia, max, min, chuva }, i) => {
+    for (const [v, x] of Object.entries({ max: max.v, min: min.v, chuva }))
+      if (existe(x)) ((livro[v] ??= {})[ANTECEDENCIAS.length + i] ??= {})[dia] = x;
+  });
+  if (linhas.length) await gravar(LIVRO_ESTENDIDA, `${JSON.stringify(livro, null, 1)}\n`);
+  return linhas;
+}
+
 /**
  * @param meses previsões por variável e mês: { temperature_2m: { '2026-12': { d: { modelo: { antecedência: [...] } } } } }
  * @param prox o que cada modelo prevê para hoje e os próximos 7 dias
+ * @param longe o mesmo, para os dias da previsão estendida
  * @param normal [máxima, mínima] de cada mês do ano
  * @returns {{previsao: object, combinada: object, alertas: object}} a página Previsão, as séries para o ranking e os alertas passados
  */
-export async function previsaoPropria({ meses, lista, hoje, era5, prox, rodadas, normal }) {
+export async function previsaoPropria({ meses, lista, hoje, era5, prox, longe = [], rodadas, normal }) {
   const nd = hoje - D0;
   const livro = await lerJson(LIVRO, { max: {}, min: {} });
   const emitidas = { max: {}, min: {} };
@@ -192,7 +219,8 @@ export async function previsaoPropria({ meses, lista, hoje, era5, prox, rodadas,
   const tempo = ANTECEDENCIAS.map((l) =>
     Array.from({ length: nd }, (_, d) => tempoPrevisto((resumo, m) => F[resumo][l][m]?.[d])),
   );
-  const proximos = prox.map((p) => ({ ...p, tempo: tempoPrevisto((resumo, m) => p[resumo][m]) }));
+  const comTempo = (p) => ({ ...p, tempo: tempoPrevisto((resumo, m) => p[resumo][m]) });
+  const proximos = prox.map(comTempo);
   const chuva = chuvaMedida(lista, nd);
   const real = choveu(chuva, era?.chuva);
   const medido = extremosMedidos(lista, nd);
@@ -200,9 +228,11 @@ export async function previsaoPropria({ meses, lista, hoje, era5, prox, rodadas,
   const chuvas = proximos.map((p, k) => {
     const erros = errosNaChuva(F.mm[k], chuva, era?.chuva);
     const doDia = (d) => Object.fromEntries(Object.entries(F.mm[k]).map(([m, serie]) => [m, serie[d]]));
-    return { antes: Array.from({ length: nd }, (_, d) => ponderar(doDia(d), erros, d - k)), agora: ponderar(p.mm, erros, nd) };
+    const antes = Array.from({ length: nd }, (_, d) => ponderar(doDia(d), erros, d - k));
+    const calibrada = calibrar(antes, real);
+    return { agora: ponderar(p.mm, erros, nd), chanceDe: (mm) => calibrada(ponderar(mm, erros, nd)) };
   });
-  const chances = chuvas.map(({ antes, agora }) => calibrar(antes, real)(agora));
+  const chances = chuvas.map(({ chanceDe }, k) => chanceDe(proximos[k].mm));
   const R = combinar({
     d0: D0,
     nd,
@@ -212,6 +242,7 @@ export async function previsaoPropria({ meses, lista, hoje, era5, prox, rodadas,
     era,
     hoje: nd,
     prox: proximos,
+    longe: longe.map(comTempo),
     emitidas,
   });
   if (R.prox.some(Boolean)) {
@@ -282,9 +313,20 @@ export async function previsaoPropria({ meses, lista, hoje, era5, prox, rodadas,
       chuva: resumoDaChuva(p.mm, chuvas[k].agora, chances[k]),
       mm: umaCasa(p.mm),
     })),
+    longe: [],
   };
   // sem coleta agora, vale a última previsão, com a hora dela
   const temNova = Boolean(atual.prox[1]?.max);
+  if (temNova)
+    atual.longe = await previsaoEstendida({
+      dias: R.longe,
+      ultimo: R.prox.at(-1),
+      chanceDe: chuvas.at(-1).chanceDe,
+      longe,
+      lista,
+      hoje,
+      normal,
+    });
   if (temNova) await gravar(ULTIMA, `${JSON.stringify(atual)}\n`);
   const publicada = temNova ? atual : await lerJson(ULTIMA, atual);
   if (publicada.hoje === iso(hoje) && publicada.dodia) publicada.dodia.horas = dodia.horas;

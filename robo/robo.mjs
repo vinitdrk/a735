@@ -2,7 +2,7 @@
 //   1. junta as medições da estação (transmitidas de hora em hora, arquivos anuais do INMET e CSVs da pasta inmet/)
 //   2. completa os buracos da estação com o ERA5 ajustado a ela
 //   3. coleta no Open-Meteo as previsões recentes, as próximas e as antigas que ainda faltam
-//   4. combina os modelos numa previsão própria de máxima e mínima
+//   4. combina os modelos numa previsão própria de máxima e mínima, de 8 dias, e numa estendida, de 15
 //   5. monta a pasta _site/, que vai para o GitHub Pages
 // Opção: --so-montar refaz o _site com o que já está guardado, sem usar a internet.
 import { INICIO_PREVISOES } from '../site/js/config.js';
@@ -13,10 +13,12 @@ import { montar } from './montar.mjs';
 import { emOrdem, lerGuardadas, observacoes } from './observacoes.mjs';
 import {
   BASTANTE,
+  DIAS,
   DIAS_POR_CONSULTA,
   atualizarAIFSconjunto,
   buscarHistoricoDosNovos,
   coletar,
+  coletarLonge,
   faltaDefinitiva,
   fotografarWN3,
   futuras,
@@ -58,7 +60,9 @@ async function coletarTudo(hoje) {
   const responderam = await coletar(hoje - 3, hoje + 8, hoje);
   await fotografarWN3(rodada.rotaWN3, hoje).catch((e) => aviso(`WeatherNext 3: ${e.message}`));
   await atualizarAIFSconjunto(hoje).catch((e) => aviso(`AIFS conjunto: ${e.message}`));
-  const prox = await proximosDias(hoje, rodada, responderam);
+  await coletarLonge(hoje, rodada);
+  const dias = await proximosDias(hoje, rodada, responderam);
+  const [prox, longe] = [dias.slice(0, DIAS), dias.slice(DIAS)];
   // a página avisa quando faz tempo que não há uma coleta boa como esta
   if (responderam.size >= BASTANTE && Object.keys(prox[1].max).length >= BASTANTE)
     await gravar('dados/estado.json', `${JSON.stringify({ coletadoEm: AGORA })}\n`);
@@ -67,7 +71,7 @@ async function coletarTudo(hoje) {
     console.log('::error::Nenhuma consulta ao Open-Meteo funcionou. O site foi montado com o que já estava guardado.');
     process.exitCode = process.env.GITHUB_ACTIONS ? 0 : 1;
   }
-  return { prox, rodadas: rodada.horas };
+  return { prox, longe, rodadas: rodada.horas };
 }
 
 const hoje = diaDe(AGORA_H);

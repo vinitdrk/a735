@@ -20,4 +20,4 @@ export const RESUMOS = {
 };
 
 /** @param horas as 24 horas do dia, já sem os buracos */
-export const resumirDia = (nome, horas) => (horas.length >= MINIMO ? RESUMOS[nome].resumir(horas) : null);
+export const resumirDia = (nome, horas, minimo = MINIMO) => (horas.length >= minimo ? RESUMOS[nome].resumir(horas) : null);

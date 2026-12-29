@@ -28,7 +28,7 @@ Site que compara previsões do Open-Meteo com as medições da estação A735 do
 | Pasta | O que é |
 | --- | --- |
 | `site/` | A página: `index.html`, `estilo.css` e um arquivo em `js/` para cada parte (`validacao`, `previsao`, `climatologia`, `contas`, `dados`…). O robô usa alguns deles: `config` tem a estação, os modelos e as variáveis; `dodia` corrige a previsão de hoje com as medições; `estacao` e `bufr` leem as leituras transmitidas; `inmet` lê os CSVs. |
-| `robo/` | A coleta (`previsoes`, `observacoes`, `historico`, `era5`), a previsão combinada (`propria`, `combina`, `memoria`, `ajuste`, `margem`, `dodia`, `chuva`), os alertas (`avisos`, `passados`, `notificar`), a climatologia (`clima`, `episodios`, `longa`, `enso`) e a montagem do site (`montar`). `robo.mjs` é o programa principal. |
+| `robo/` | A coleta (`previsoes`, `observacoes`, `historico`, `era5`), a previsão combinada (`propria`, `combina`, `memoria`, `ajuste`, `margem`, `dodia`, `chuva`, `estendida`), os alertas (`avisos`, `passados`, `notificar`), a climatologia (`clima`, `episodios`, `longa`, `enso`) e a montagem do site (`montar`). `robo.mjs` é o programa principal. |
 | `testes/` | Testes das contas, do leitor do INMET e do robô inteiro. |
 | `dados/` | O que o robô guardou: medições por ano (`obs`), ERA5 por ano (`era5`), a série antiga desde 1940 (`longa`, com os pluviômetros da SP Águas lidos em 29/12/2026, o índice do El Niño e os modelos de clima), previsões por dia (`dias`) e alertas publicados (`alertas.json`). Não apague. |
 | `inmet/` | Porta de entrada para CSVs do INMET, se faltarem horas. |
