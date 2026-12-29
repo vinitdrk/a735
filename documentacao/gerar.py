@@ -1,12 +1,14 @@
 """Gera site/documentacao.pdf. Precisa de Python com Playwright e do Chromium:  python3 documentacao/gerar.py
 Os números do texto são da data escrita nele. Os do gráfico e das tabelas saem do último site montado (node robo/robo.mjs --so-montar)."""
 import glob, json, pathlib
+from decimal import ROUND_HALF_UP, Decimal
 from playwright.sync_api import sync_playwright
 
 raiz = pathlib.Path(__file__).resolve().parent.parent
 ler = lambda nome: json.load(open(glob.glob(f'{raiz}/_site/dados/{nome}.*.json')[0]))
 erro, episodios = ler('previsao')['erro'], ler('estacao')['episodios']
-br = lambda x, casas=1: f'{x:.{casas}f}'.replace('.', ',').replace('-', '−')
+# arredonda 1,15 para 1,2, como o site
+br = lambda x, casas=1: str(Decimal(str(x)).quantize(Decimal(1).scaleb(-casas), ROUND_HALF_UP)).replace('.', ',').replace('-', '−')
 data = lambda s: '/'.join(reversed(s.split('-')))
 
 
