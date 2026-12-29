@@ -5,10 +5,11 @@ import { createHash } from 'node:crypto';
 import { ANTECEDENCIAS, APIS, FORMATO, INICIO_PREVISOES, MODELOS, N_COLUNAS, VERSAO, WN3 } from '../site/js/config.js';
 import { existe } from '../site/js/numeros.js';
 import { compactar, escalaDe } from '../site/js/pacote.js';
-import { deIso, diaDe, inicioDoDia, mesDe, mesesEntre, primeiroDia } from '../site/js/tempo.js';
+import { deIso, diaDe, inicioDoDia, iso, mesDe, mesesEntre, primeiroDia } from '../site/js/tempo.js';
 import { previsaoAberta } from './aberta.mjs';
 import { climatologia } from './clima.mjs';
 import { crivo } from './crivo.mjs';
+import { episodios } from './episodios.mjs';
 import { diasGuardados } from './previsoes.mjs';
 import { previsaoPropria } from './propria.mjs';
 import { AGORA, aviso, impressao, lerJson } from './util.mjs';
@@ -151,7 +152,7 @@ async function publicarCodigo() {
   for (const nome of await arquivosDe('site', partes)) soma.update(nome).update(await readFile(`site/${nome}`));
   const pasta = `a/${soma.digest('hex').slice(0, 8)}`;
   for (const parte of partes) await cp(`site/${parte}`, `${SAIDA}/${pasta}/${parte}`, { recursive: true });
-  for (const parte of ['icones', 'manifest.webmanifest', 'sw.js'])
+  for (const parte of ['icones', 'manifest.webmanifest', 'sw.js', 'documentacao.pdf'])
     await cp(`site/${parte}`, `${SAIDA}/${parte}`, { recursive: true });
   return pasta;
 }
@@ -182,6 +183,8 @@ export async function montar({ lista, hoje, eras, era5, normalEra, prox, rodadas
   const clima = climatologia({ lista, extras: era5?.dias, eras, normalEra });
   // a combinação lê as séries antes de elas serem compactadas
   const arquivos = {};
+  const normal = (clima.completa || clima.medida).normal;
+  let onda = null; // quando começou a onda de calor em curso
   try {
     const { previsao, combinada } = await previsaoPropria({
       meses,
@@ -190,10 +193,12 @@ export async function montar({ lista, hoje, eras, era5, normalEra, prox, rodadas
       era5,
       prox,
       rodadas,
-      normal: (clima.completa || clima.medida).normal,
+      normal,
     });
     arquivos.previsao = await publicar('previsao', previsao);
-    const aberta = previsaoAberta(previsao, (clima.completa || clima.medida).normal);
+    const calor = previsao.avisos?.find((a) => a.tipo === 'calor' && a.jaFaz >= 3);
+    if (calor && previsao.hoje === iso(hoje)) onda = iso(hoje - calor.jaFaz);
+    const aberta = previsaoAberta(previsao, normal);
     await writeFile(`${SAIDA}/previsao.json`, `${JSON.stringify(aberta, null, 1)}\n`);
     const compactas = Object.fromEntries(
       Object.entries(combinada.serie).map(([v, series]) => [v, series.map((s) => compactar(s, 10))]),
@@ -207,6 +212,7 @@ export async function montar({ lista, hoje, eras, era5, normalEra, prox, rodadas
   completarFuturoDoWN3(meses, hoje);
   Object.assign(arquivos, await publicarPrevisoes(meses));
   arquivos.obs = await publicarMedicoes(lista, era5?.horas || []);
+  clima.episodios = episodios({ lista, extras: era5?.dias, eras, normal, hoje, onda });
   arquivos.estacao = await publicar('estacao', clima);
 
   const codigo = await publicarCodigo();

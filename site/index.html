@@ -106,7 +106,7 @@
           <span class="rampa"><span id="rampa-a"></span><i id="rampa"></i><span id="rampa-b"></span></span>
           <span id="leg-futuro" hidden><i class="mostra futuro"></i>previsto, ainda sem medição</span>
           <span id="leg-era" hidden><i class="mostra tracejada"></i>sem medição, ERA5 ajustado</span>
-          <span>O número é o erro médio absoluto. Escolha até três modelos para ver nas curvas abaixo.</span>
+          <span>O número é o erro médio. Escolha até três modelos para ver abaixo.</span>
         </div>
       </div>
     </section>
@@ -152,21 +152,14 @@
   <section class="largura bloco" aria-labelledby="notas-t">
     <h2 id="notas-t">Como a conta é feita</h2>
     <div class="notas">
-      <details><summary>Mesma amostra para todos</summary><p>O ranking usa só os horários em que todos os modelos com dados completos têm previsão e a estação tem medição. Quem tem buracos ou começou no meio do período aparece como amostra parcial, depois dos outros.</p></details>
-      <details><summary>Persistência como régua</summary><p>É o palpite mais simples: repetir o valor medido no mesmo horário, tantos dias antes quanto a antecedência escolhida (ontem, no caso do próprio dia). Ganho positivo quer dizer que o modelo errou menos que ela.</p></details>
-      <details><summary>Próprio dia</summary><p>A opção "No dia" usa a rodada mais recente que havia para cada horário, com poucas horas de antecedência. Quem roda a cada 6 horas leva vantagem sobre quem roda a cada 12.</p></details>
-      <details><summary>Correção de viés</summary><p>Desconta de cada modelo o erro médio dele nos 30 dias anteriores, separado por hora do dia. Só usa dias que já eram conhecidos quando a previsão foi feita, e precisa de pelo menos 7. A chuva não passa por correção.</p></details>
-      <details><summary>Máxima e mínima</summary><p>Da estação vêm os extremos reais dentro de cada hora. Dos modelos, o maior e o menor valor horário, o que tende a suavizar um pouco. Entram dias com pelo menos 20 horas medidas, e o de hoje só depois que termina.</p></details>
-      <details><summary>Combinada</summary><p>É a previsão do site para a máxima e a mínima, explicada na aba Previsão. Desde 26 de dezembro de 2026, conta o que foi publicado em cada dia. Antes disso, é uma simulação da receita atual, em que cada data só usa previsões e medições anteriores a ela.</p></details>
-      <details><summary>De onde vêm as medições</summary><p>O INMET transmite as leituras da A735 de hora em hora pela rede da Organização Meteorológica Mundial, e o robô busca as novas quatro vezes por dia. São os mesmos valores da tabela do site do INMET, menos a radiação, que não é transmitida. Quando sai o arquivo oficial do mês, ele corrige e completa o que faltar.</p></details>
-      <details><summary>Buracos da estação</summary><p>Onde a A735 não mediu, entra o ERA5 corrigido pelo desvio médio entre os dois na mesma hora e época do ano. Testado em trechos medidos e escondidos de propósito, ele errou 1,1 °C na hora e na máxima do dia. A chuva entra sem ajuste, e o ERA5 acerta mal a chuva localizada. Ele também substitui o pluviômetro nos períodos em que este travou e só transmitiu zero, como de outubro de 2009 a outubro de 2010.</p></details>
-      <details><summary>Quem o ERA5 favorece</summary><p>Trocar a estação pelo ERA5 quase não muda o ranking de temperatura, umidade, vento e pressão, mas diferenças de 0,1 ou 0,2 °C entre dois modelos podem se inverter. Na chuva e na radiação, os modelos de IA treinados com ele ganham vantagem: no teste, o erro do AIFS na chuva caiu de 2,1 para 1,2 mm só com a troca. Desligue a opção para comparar só com medições.</p></details>
-      <details><summary>Modelos de IA</summary><p>AIFS, AIFS conjunto e AIGFS têm um valor a cada 6 horas, e o AICON, a cada 3. O resto é interpolado. Isso pesa contra eles na comparação horária e menos na máxima e na mínima do dia. O AICON, versão de IA do ICON, tem dados desde 20 de outubro de 2026 e não prevê rajada nem radiação.</p></details>
-      <details><summary>Médias de cenários</summary><p>O WeatherNext 3 e o AIFS conjunto não são uma previsão só, e sim a média de dezenas de cenários do mesmo modelo. Isso acerta mais nos dias distantes, mas suaviza extremos e espalha a chuva. O AIFS conjunto tem dados desde 21 de fevereiro de 2026.</p></details>
-      <details><summary>Histórico do WeatherNext 3</summary><p>O Open-Meteo não guarda as rodadas antigas dele, então o robô do site salva a previsão dos próximos dias quatro vezes por dia. As antecedências de 1 a 7 dias vão se formando assim, desde 26 de dezembro de 2026.</p></details>
-      <details><summary>Ponto de grade e altitude</summary><p>O Open-Meteo entrega o ponto de grade mais próximo, com temperatura ajustada para 408 m. A estação mede num ponto só, então parte do erro é representatividade.</p></details>
-      <details><summary>Horários e unidades</summary><p>O INMET publica em UTC. Aqui tudo aparece no horário de Brasília. Vento e rajada foram convertidos de m/s para km/h.</p></details>
+      <details><summary>Comparação justa</summary><p>O ranking só usa horários em que todos os modelos e a estação têm dado. Quem tem buracos aparece depois, como amostra parcial. A régua é a persistência: repetir o que foi medido antes.</p></details>
+      <details><summary>Correção de viés</summary><p>Desconta de cada modelo o erro médio dos 30 dias anteriores, por hora do dia. Não vale para a chuva.</p></details>
+      <details><summary>Buracos da estação</summary><p>Onde a A735 não mediu, entra o ERA5 ajustado a ela, que erra 1,1 °C em média. Na chuva e na radiação, ele favorece os modelos de IA. Desligue a opção para comparar só com medições.</p></details>
+      <details><summary>Modelos de IA e médias de cenários</summary><p>AIFS e AIGFS dão um valor a cada 6 horas, e o AICON, a cada 3. O resto é interpolado. WeatherNext 3 e AIFS conjunto são médias de dezenas de cenários: acertam mais nos dias distantes, mas suavizam os extremos.</p></details>
+      <details><summary>Quem tem histórico curto</summary><p>AIFS conjunto, desde 21/2/2026. AICON, desde 20/10/2026. WeatherNext 3 com 1 dia ou mais de antecedência, desde 26/12/2026, quando o robô começou a guardar.</p></details>
+      <details><summary>Dias e horários</summary><p>Tudo no horário de Brasília. Um dia entra na conta com pelo menos 20 horas medidas, e o de hoje, só depois que termina.</p></details>
     </div>
+    <p class="nota">O método inteiro está na <a href="documentacao.pdf" target="_blank" rel="noopener">documentação (PDF)</a>.</p>
   </section>
 </section>
 
@@ -204,7 +197,7 @@
     </section>
     <section class="bloco" aria-labelledby="pv-nt">
       <h2 id="pv-nt">Os níveis de alerta</h2>
-      <p class="suave">Um aviso sai quando os modelos, juntos, chegam a um destes valores. A cor diz o quanto isso foge do comum em José Bonifácio, pelas medições desde 2007 e pelas previsões guardadas desde 2024. O vermelho fica para o que quase não se vê num ano comum e para ondas de calor longas. Ao roxo, só quatro dias teriam chegado nesses três anos. No calor também conta a duração, como no INMET: a partir de 3 dias é pelo menos laranja, e a partir de 6, vermelho. Um ou outro dia menos quente no meio não zera a conta, desde que siga 2,6 °C ou mais acima do normal e a média do período fique em 5 °C ou mais. Os valores não são arredondados: 6,9 °C acima do normal ainda é laranja. Nos outros avisos, as cores do INMET têm limites diferentes, e ele não tem o roxo.</p>
+      <p class="suave">A cor diz o quanto o valor foge do comum daqui, sem arredondar. No calor, a duração também conta: 3 dias já é laranja e 6, vermelho, e uma trégua curta não zera a conta. O INMET usa outros limites e não tem o roxo.</p>
       <div class="rola"><table id="pv-niv">
         <thead><tr><th scope="col">Aviso</th><th scope="col" class="amarelo">Amarelo</th><th scope="col" class="laranja">Laranja</th><th scope="col" class="vermelho">Vermelho</th><th scope="col" class="roxo">Roxo</th></tr></thead>
         <tbody>
@@ -219,14 +212,12 @@
           <tr><th scope="row">Queda ou subida<small>máxima em dois dias; a subida avisa com 5 °C</small></th><td>6 °C</td><td>10 °C</td><td>–</td><td>–</td></tr>
         </tbody>
       </table></div>
-      <p class="suave">A porcentagem de cada aviso vem da mesma regra aplicada às previsões guardadas desde 2024, com todas as cores juntas. A chuva de vários dias vira um aviso só, mesmo com um dia seco no meio, e leva a cor mais grave entre a soma e o pior dia. Quando o pluviômetro da A735 não mede, a chuva é conferida com o ERA5. O temporal pede chuva em metade dos modelos, e é reconhecido depois pelos outros sensores: rajada de 50 km/h, ou queda de 4 °C numa hora com umidade de 80% e rajada de 30 km/h. Quando esse conjunto apareceu com o pluviômetro funcionando, choveu em 84% das vezes. Só conta o que atinge a estação: um temporal a poucos quilômetros fica como alarme falso. Não há aviso de granizo: os modelos daqui não o preveem, e a estação não o mede.</p>
+      <p class="suave">A porcentagem de acerto vem da mesma regra aplicada às previsões guardadas desde 2024. Só conta o que atinge a estação. Granizo não tem aviso.</p>
     </section>
     <section class="bloco" aria-labelledby="pv-ct">
       <h2 id="pv-ct">Como é feita</h2>
-      <p class="suave">Primeiro, a média dos modelos. Cada um perde o erro médio dele nos 30 dias anteriores e pesa conforme o que errou nos 90 anteriores: quem erra o dobro conta dezesseis vezes menos.</p>
-      <p class="suave">Depois, um ajuste pelo tempo previsto. Ele procura, entre os dias já medidos na A735, os que mais se parecem em chuva, sol, umidade, temperatura e época do ano, e desconta o que a média costuma errar neles. Em noites secas, por exemplo, a estação esfria mais do que os modelos preveem.</p>
-      <p class="suave">Os modelos acertam mais em alguns tipos de tempo que em outros, e erram quase o dobro na chegada de uma frente fria. Pesos diferentes para cada situação foram testados e não melhoraram a previsão, por isso ela usa um peso só.</p>
-      <p class="suave">A chance de chuva é a de cair 1 mm ou mais em algum momento do dia. Ela olha quantos modelos preveem chuva e quanto, sem contar as médias de cenários, e responde em quantos por cento dos dias parecidos choveu de verdade. A referência é o pluviômetro da A735 e, onde ele falhou, o ERA5. Os milímetros são a mediana dos modelos. É uma previsão automática: para avisos de tempo severo, consulte o INMET e a Defesa Civil.</p>
+      <p class="suave">É a média dos modelos, sem o viés de cada um e com mais peso para quem errou menos. Depois ela desconta o que costuma errar em dias parecidos. A chance de chuva é a frequência com que choveu 1 mm ou mais quando a previsão era parecida.</p>
+      <p class="suave">É automática: para tempo severo, consulte o INMET e a Defesa Civil. O método inteiro está na <a href="documentacao.pdf" target="_blank" rel="noopener">documentação (PDF)</a>.</p>
     </section>
   </div>
 </section>
@@ -243,6 +234,11 @@
     <section class="bloco" aria-labelledby="cl-tt"><header><h2 id="cl-tt">Máxima e mínima médias</h2><div class="chaveta" id="cl-tc"></div></header><svg id="cl-temp" class="grafico"></svg></section>
     <section class="bloco" aria-labelledby="cl-ct"><header><h2 id="cl-ct">Chuva no mês (mm)</h2><div class="chaveta" id="cl-cc"></div></header><svg id="cl-chuva" class="grafico baixo"></svg></section>
     <section class="bloco" aria-label="Tabela dos meses"><div class="rola"><table id="cl-tab"><thead></thead><tbody></tbody></table></div></section>
+    <section class="bloco" aria-labelledby="cl-et">
+      <header><h2 id="cl-et">Extremos e episódios desde 2007</h2><label class="escolha"><span class="so-leitor">O que listar</span><select id="cl-ep"></select></label></header>
+      <p id="cl-en" class="suave"></p>
+      <div class="rola"><table id="cl-eps"><thead></thead><tbody></tbody></table></div>
+    </section>
   </div>
 </section>
 
@@ -250,7 +246,7 @@
 
 <footer>
   <div class="largura">
-    <p>Medições: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">INMET, estação automática A735</a>, pela <a href="https://registry.opendata.aws/wis2-global-cache/" target="_blank" rel="noopener">rede WIS2 da OMM</a>. Previsões e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Versão 2.8.3<span id="rodape-gh" hidden>, com o <a href="https://github.com/" target="_blank" rel="noopener">código no GitHub</a></span>.</p>
+    <p>Medições: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">INMET, estação automática A735</a>, pela <a href="https://registry.opendata.aws/wis2-global-cache/" target="_blank" rel="noopener">rede WIS2 da OMM</a>. Previsões e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). <a href="documentacao.pdf" target="_blank" rel="noopener">Documentação (PDF)</a>. Versão 2.9<span id="rodape-gh" hidden>, com o <a href="https://github.com/" target="_blank" rel="noopener">código no GitHub</a></span>.</p>
   </div>
 </footer>
 
@@ -259,10 +255,10 @@
 
 <dialog id="importar" aria-labelledby="im-t" closedby="any">
   <div class="cabeca"><h2 id="im-t">Medições da A735</h2><button type="button" class="fechar" data-fecha aria-label="Fechar">×</button></div>
-  <p>Elas chegam sozinhas. O INMET transmite as leituras de hora em hora, e o robô busca as novas quatro vezes por dia. O botão Buscar agora traz as que saíram depois disso.</p>
+  <p>Chegam sozinhas, quatro vezes por dia. Buscar agora traz as que saíram depois disso.</p>
   <details id="im-buraco">
     <summary>Tapar um buraco com um CSV</summary>
-    <p>Cada leitura fica disponível por um ou dois dias. Se o robô perder alguma, o arquivo oficial completa no começo do mês seguinte. Para não esperar, envie a tabela do INMET:</p>
+    <p>O arquivo oficial completa os buracos no começo do mês seguinte. Para não esperar:</p>
     <ol>
       <li>Na <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">tabela da A735</a>, escolha as datas (até 6 meses), gere a tabela e clique em Baixar CSV.</li>
       <li id="im-gh">Envie o arquivo para a pasta <b>inmet</b> no GitHub. Em uns 2 minutos o robô publica para todos os aparelhos.</li>

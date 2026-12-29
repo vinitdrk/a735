@@ -65,12 +65,12 @@ function escreverManchete(dias) {
   if (n) {
     const desvio = p.max.v - n[0];
     const quanto = Math.abs(desvio) < 0.75 ? 'perto do' : `${graus(Math.abs(desvio))} ${desvio > 0 ? 'acima do' : 'abaixo do'}`;
-    frases.push(`A máxima fica ${quanto} normal de ${MESES[partes(p.d).mes]}.`);
+    frases.push(`Máxima ${quanto} normal de ${MESES[partes(p.d).mes]}.`);
   }
   const f = margem('max', p);
-  if (f) frases.push(`Pelos erros do último ano, a chance é de 80% de ela ficar entre ${numero(f[0], 0)} e ${graus(f[1])}.`);
+  if (f) frases.push(`Em 8 de cada 10 casos, ela fica entre ${numero(f[0], 0)} e ${graus(f[1])}.`);
   const chance = chanceDeChuva(p);
-  if (chance !== null) frases.push(`A chance de chuva é de ${chance}%.`);
+  if (chance !== null) frases.push(`Chance de chuva: ${chance}%.`);
   else if (p.chuva)
     frases.push(
       p.chuva[0]
@@ -110,8 +110,7 @@ function desenharAvisos(dias) {
   $('pv-avisos').replaceChildren(...itens);
   $('pv-avisos').hidden = !itens.length;
   $('pv-calmo').hidden = Boolean(itens.length) || !previsao.avisos;
-  $('pv-calmo').textContent =
-    `Sem avisos até ${nomeDoDia(dias.at(-1).d)}: os modelos não indicam calor, frio, geada, chuva forte, temporal, ar seco nem mudança brusca fora do comum.`;
+  $('pv-calmo').textContent = `Sem avisos até ${nomeDoDia(dias.at(-1).d).toLowerCase()}.`;
 }
 
 /* ---------- os próximos dias ---------- */
@@ -235,12 +234,9 @@ function desenharModelos(dias) {
   );
 
   const novos = ids.filter((id) => dados(id)?.[EMPRESTADO]).map(nomeDoModelo);
-  const um = novos.length === 1;
   $('pv-mp').textContent =
-    'Valores em °C, já sem o viés de cada um. O peso segue o erro que sobra depois disso, medido nos últimos 90 dias com previsões feitas 1 dia antes: um modelo que erra sempre para o mesmo lado é fácil de corrigir.' +
-    (novos.length
-      ? ` (*) ${novos.join(' e ')} ainda não ${um ? 'tem' : 'têm'} histórico de 1 dia antes: ${um ? 'o erro mostrado é' : 'os erros mostrados são'} do próprio dia, e o peso fica limitado ao do melhor modelo.`
-      : '');
+    'Em °C, já sem o viés. O peso segue o erro dos últimos 90 dias, com previsões feitas 1 dia antes.' +
+    (novos.length ? ` (*) ${novos.join(' e ')}: erro do próprio dia, por falta de histórico.` : '');
 
   const velhas = ids.filter((id) => existe(rodadas[id]) && previsao.em / 36e5 - rodadas[id] > previsao.velha);
   // a rodada fica em UTC, como os centros a chamam: 12Z são 9h de Brasília
@@ -250,9 +246,9 @@ function desenharModelos(dias) {
     return `${+t.slice(8, 10)}/${+t.slice(5, 7)} ${t.slice(11, 13)}Z${velhas.includes(id) ? ' (velha)' : ''}`;
   };
   $('pv-rod').textContent = Object.values(rodadas).some(existe)
-    ? 'Rodada é a hora em que o modelo começou o cálculo usado aqui, no horário universal: 12Z são 9h em Brasília.' +
+    ? 'Rodada é a hora em que o modelo começou o cálculo: 12Z são 9h em Brasília.' +
       (velhas.length
-        ? ` ${velhas.map(nomeDoModelo).join(' e ')} ${plural(velhas.length, 'está', 'estão')} fora da combinada, com rodada de mais de ${previsao.velha} horas.`
+        ? ` ${velhas.map(nomeDoModelo).join(' e ')} ${plural(velhas.length, 'está', 'estão')} fora da combinada, com mais de ${previsao.velha} horas.`
         : '')
     : '';
 
@@ -301,10 +297,8 @@ function desenharErros() {
   const { max, min } = previsao.erro;
   const e1 = max[1];
   $('pv-ep').textContent = e1
-    ? `Erro médio no último ano, contra ${e1.n} dias medidos na A735.` +
-      (previsao.desde
-        ? ` Até a véspera de ${diaCurto(deIso(previsao.desde)).split(' ')[1]}, é uma simulação da receita atual, em que cada data só usa previsões e medições anteriores a ela. Dali em diante, conta o que foi publicado aqui.`
-        : '')
+    ? `Erro médio no último ano, em ${e1.n} dias medidos.` +
+      (previsao.desde ? ` Antes de ${diaCurto(deIso(previsao.desde)).split(' ')[1]}, é uma simulação com a receita atual.` : '')
     : '';
   const lado = (e) => [
     { texto: numero(e?.mae, 1), classe: 'forte' },

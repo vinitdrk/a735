@@ -10,21 +10,19 @@ export const NIVEIS = ['amarelo', 'laranja', 'vermelho', 'roxo'];
 const TEXTO = {
   calor: (a, p, n) => [
     a.dias >= 5 ? 'Onda de calor' : 'Calor fora do normal',
-    `Máxima de até ${graus(p.max)}` +
-      (n ? `, ${graus(p.max - n[0])} acima do normal de ${graus(n[0])}. ` : '. ') +
-      (a.total ? `${a.quantos} de ${a.total} modelos preveem 5\u00a0°C ou mais acima do normal. ` : '') +
-      (a.dias > a.jaFaz && a.jaFaz > 0
-        ? `O calor já dura ${a.jaFaz} ${a.jaFaz === 1 ? 'dia' : 'dias'} e deve completar ${a.dias}.`
-        : ''),
+    [
+      `Máxima de até ${graus(p.max)}${n ? `, ${graus(p.max - n[0])} acima do normal` : ''}.`,
+      a.total && `${a.quantos} de ${a.total} modelos preveem 5\u00a0°C ou mais acima do normal.`,
+      a.dias > a.jaFaz && a.jaFaz > 0 && `Já dura ${a.jaFaz} ${a.jaFaz === 1 ? 'dia' : 'dias'} e deve completar ${a.dias}.`,
+    ]
+      .filter(Boolean)
+      .join(' '),
   ],
   frio: (a, p, n) => [
     'Frio fora do normal',
     `Mínima de ${graus(p.min)} e máxima de ${graus(p.max)}, com normal de ${graus(n?.[1])} e ${graus(n?.[0])}.`,
   ],
-  geada: (a, p) => [
-    'Risco de geada',
-    `Mínima de ${graus(p.min)} na estação. Rente ao chão costuma fazer uns 4\u00a0°C a menos, o que já pode gelar a relva.`,
-  ],
+  geada: (a, p) => ['Risco de geada', `Mínima de ${graus(p.min)} na estação. Na relva costuma fazer uns 4\u00a0°C a menos.`],
   queda: (a, p) => ['Queda de temperatura', `A máxima cai ${graus(-a.valor)} em dois dias e chega a ${graus(p.max)}.`],
   subida: (a, p) => ['Esquenta rápido', `A máxima sobe ${graus(a.valor)} em dois dias e chega a ${graus(p.max)}.`],
   chuva: (a) => [
@@ -53,9 +51,9 @@ export function escreverAviso(a, p, n) {
     titulo,
     texto: texto.trim(),
     acerto: existe(a.acerto)
-      ? `Avisos assim se confirmaram em cerca de ${a.acerto}% das vezes.`
+      ? `Avisos assim acertam cerca de ${a.acerto}% das vezes.`
       : 'Ainda há poucos casos para medir o acerto.',
-    comum: existe(a.comum) ? `É algo que acontece em ${Math.max(1, a.comum)}% dos dias.` : '',
+    comum: existe(a.comum) ? `Acontece em ${Math.max(1, a.comum)}% dos dias.` : '',
     nivel: a.nivel || 1,
     cor: NIVEIS[(a.nivel || 1) - 1],
   };

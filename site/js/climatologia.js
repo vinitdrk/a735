@@ -25,6 +25,7 @@ export async function abrir() {
   $('cl-fonte').replaceChildren(...fontes.map((f) => cria('option', { value: f }, FONTES[f])));
   $('cl-fonte').value = fontes.includes(antes) ? antes : fontes[0];
   $('cl-corpo').hidden = false;
+  desenharEpisodios();
   mostrarAnos();
 }
 
@@ -63,8 +64,7 @@ function escreverTexto({ fonte, ano, normal, doAno, completo }) {
     : 'O normal de cada mês em José Bonifácio';
   const quantos = `Média de ${desvios.length} ${plural(desvios.length, 'mês completo', 'meses completos')}`;
   if (!daEstacao) {
-    $('cl-p').textContent =
-      `${quantos} na reanálise ERA5, comparada com 1991 a 2020. O ERA5 é um ponto de grade ao lado da estação, com dados até ${dataBr(clima.era5.ate)}.`;
+    $('cl-p').textContent = `${quantos}, comparada com 1991 a 2020. Dados até ${dataBr(clima.era5.ate)}.`;
     return;
   }
   const soma = (k) => doAno.reduce((s, m) => s + (m?.[k] || 0), 0);
@@ -73,14 +73,9 @@ function escreverTexto({ fonte, ano, normal, doAno, completo }) {
     [era, 'de temperatura'],
     [eraChuva, 'de chuva'],
   ].flatMap(([n, qual]) => (n ? [`${n} ${plural(n, 'dia', 'dias')} ${qual}`] : []));
-  const quente = clima.recordes.filter((r) => existe(r[0])).reduce((x, r) => (r[0] > x[0] ? r : x));
-  const frio = clima.recordes.filter((r) => existe(r[2])).reduce((x, r) => (r[2] < x[2] ? r : x));
   $('cl-p').textContent = [
-    `${quantos}, comparada com todos os ${fonte === 'completa' ? 'meses' : 'anos medidos na estação'} desde ${dataBr(clima.de)}.`,
-    ...(completados.length
-      ? [`Onde a A735 não mediu, entra o ERA5 ajustado a ela: em ${ano} são ${completados.join(' e ')}.`]
-      : []),
-    `Recordes medidos na A735: ${comUnidade(quente[0], 1, '°C')} em ${dataBr(quente[1])} e ${comUnidade(frio[2], 1, '°C')} em ${dataBr(frio[3])}.`,
+    `${quantos}, comparada com todos os ${fonte === 'completa' ? 'meses' : 'anos medidos'} desde ${dataBr(clima.de)}.`,
+    ...(completados.length ? [`Em ${ano}, o ERA5 completa ${completados.join(' e ')}.`] : []),
   ].join(' ');
 }
 
@@ -196,5 +191,66 @@ function desenharTabela({ fonte, normal, doAno, completo }) {
   );
 }
 
+/* ---------- extremos e episódios ---------- */
+const semAno = (s) => dataBr(s).slice(0, 5);
+const periodo = ({ de, ate }) => `${de.slice(0, 4) === ate.slice(0, 4) ? semAno(de) : dataBr(de)} a ${dataBr(ate)}`;
+const PERIODO = ['Período', (e) => (e.emCurso ? `desde ${dataBr(e.de)}` : periodo(e))];
+const DIA = ['Dia', (e) => dataBr(e.dia)];
+const DURACAO = ['Dias', (e) => String(e.dias)];
+const DO_ERA = ['Dias do ERA5', (e) => (e.doEra ? String(e.doEra) : '–')];
+const HORA = ['Hora', (e) => `${e.hora}h`];
+const doValor = (titulo, casas = 1) => [titulo, (e) => ({ texto: numero(e.valor, casas), classe: 'forte' })];
+const doDesvio = (titulo) => [titulo, (e) => comSinal(e.desvio, 1)];
+const onda = (extremo) => [PERIODO, DURACAO, doValor(extremo), ['Em', (e) => semAno(e.quando)], doDesvio('Desvio médio'), DO_ERA];
+
+/** nome, nota e colunas [título, episódio → texto] de cada lista */
+const LISTAS = {
+  calor: [
+    'Ondas de calor',
+    'Máximas em média 5 °C ou mais acima do normal, com 3 dias ou mais nesse nível.',
+    onda('Máxima (°C)'),
+  ],
+  frio: ['Ondas de frio', 'Mínimas em média 5 °C ou mais abaixo do normal, com 3 dias ou mais nesse nível.', onda('Mínima (°C)')],
+  quentes: ['Dias mais quentes', 'Maiores máximas medidas na A735.', [DIA, doValor('Máxima (°C)'), doDesvio('Desvio')]],
+  frias: [
+    'Madrugadas mais frias',
+    'Menores mínimas medidas. Abaixo de 4 °C já pode ter geado.',
+    [DIA, doValor('Mínima (°C)'), doDesvio('Desvio')],
+  ],
+  tardes: ['Tardes mais frias', 'Dias em que a máxima menos subiu.', [DIA, doValor('Máxima (°C)'), doDesvio('Desvio')]],
+  chuva: [
+    'Maiores chuvas em 1 dia',
+    'Só o que o pluviômetro mediu. Ele está parado desde o começo de 2026.',
+    [DIA, doValor('Chuva (mm)', 0)],
+  ],
+  chuva5: [
+    'Maiores chuvas em 5 dias',
+    'Só o que o pluviômetro mediu. Ele está parado desde o começo de 2026.',
+    [PERIODO, doValor('Chuva (mm)', 0)],
+  ],
+  estiagem: ['Estiagens', 'Mais dias seguidos sem chuva de 1 mm.', [PERIODO, DURACAO, DO_ERA]],
+  rajada: ['Rajadas mais fortes', 'Rajadas medidas na A735.', [DIA, HORA, doValor('Rajada (km/h)', 0)]],
+  seco: ['Ar mais seco', 'Menor umidade do dia, sem os períodos em que o sensor falhou.', [DIA, HORA, doValor('Umidade (%)', 0)]],
+};
+
+function desenharEpisodios() {
+  const { episodios } = clima;
+  const tipos = Object.keys(LISTAS).filter((t) => episodios?.[t]?.length);
+  $('cl-et').closest('section').hidden = !tipos.length;
+  if (!tipos.length) return;
+  const seletor = $('cl-ep');
+  const antes = seletor.value;
+  seletor.replaceChildren(...tipos.map((t) => cria('option', { value: t }, LISTAS[t][0])));
+  seletor.value = tipos.includes(antes) ? antes : tipos[0];
+  const [, nota, colunas] = LISTAS[seletor.value];
+  $('cl-en').textContent = nota;
+  preencherTabela(
+    $('cl-eps'),
+    colunas.map(([titulo]) => titulo),
+    episodios[seletor.value].map((e) => ({ celulas: colunas.map(([, celula]) => celula(e)) })),
+  );
+}
+
+$('cl-ep').onchange = desenharEpisodios;
 $('cl-fonte').onchange = mostrarAnos;
 $('cl-ano').onchange = desenhar;

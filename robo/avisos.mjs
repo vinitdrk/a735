@@ -8,8 +8,8 @@ import { existe } from '../site/js/numeros.js';
  * média do período é QUENTE. Assim, um ou dois dias menos quentes no meio não zeram a conta. Os valores são graus acima do normal
  * do mês. Os 5 °C do INMET são o percentil 97,5 da A735, e 2,6 °C, o 81, os mesmos percentis da definição.
  */
-const QUENTE = 5;
-const TREGUA = 2.6;
+export const QUENTE = 5;
+export const TREGUA = 2.6;
 /**
  * Dias de onda, com pelo menos 3 deles quentes, que garantem cada cor, como nos avisos do INMET: de 3 a 5, laranja; mais de 5,
  * vermelho. Em 15 anos medidos na A735, houve 20 episódios de 3 dias ou mais, e 5 passaram de 5.
@@ -271,8 +271,8 @@ export function avisos({ dia, passado, real, nd }) {
       if (tipo === 'calor') {
         const { maximas = [], normal } = dia(pico);
         Object.assign(aviso, { quantos: maximas.filter((x) => x >= normal[0] + 5).length, total: maximas.length });
-        const { inicio, dias, quentes } = daOnda(pico);
-        aviso.dias = quentes >= DURACAO.laranja ? dias : quentes;
+        const { inicio, dias, fortes } = daOnda(pico);
+        aviso.dias = fortes >= DURACAO.laranja ? dias : fortes;
         aviso.jaFaz = Math.max(0, -inicio);
         const pelaDuracao = aviso.dias >= DURACAO.vermelho ? 3 : aviso.dias >= DURACAO.laranja ? 2 : 1;
         aviso.nivel = Math.max(pelaDuracao, aviso.nivel);
@@ -309,9 +309,30 @@ function frequencia(regra, real, nd) {
 }
 
 /**
- * Os episódios de calor que chegam até hoje ou começam nos próximos dias.
- * @returns [{ inicio, ate, dias, quentes }] em dias a partir de hoje; inicio é negativo quando já começou
+ * Períodos fora do normal entre dois dias, pela definição de Huth.
+ * @param acima quantos graus o dia passa do normal, para o lado procurado; NaN quando não se sabe
+ * @returns [{ inicio, ate, dias, fortes }]; fortes: quantos dias passam do limite
  */
+export function periodos(acima, de, ate, limite, tregua) {
+  const saida = [];
+  for (let inicio = de; inicio <= ate; inicio++) {
+    if (!(acima(inicio) >= limite)) continue;
+    let soma = 0;
+    let contados = 0;
+    let [fim, fortes] = [inicio, 0];
+    for (let k = inicio; k <= ate && acima(k) >= tregua; k++) {
+      soma += acima(k);
+      if (acima(k) < limite) continue;
+      contados++;
+      if (soma / (k - inicio + 1) >= limite) [fim, fortes] = [k, contados];
+    }
+    saida.push({ inicio, ate: fim, dias: fim - inicio + 1, fortes });
+    inicio = fim;
+  }
+  return saida;
+}
+
+/** As ondas de calor que chegam até hoje ou começam nos próximos dias, em dias a partir de hoje. inicio é negativo quando já começou. */
 export function ondasDeCalor(dia, { max, normal }, nd, passado) {
   const acima = (k) => {
     if (k < 0) {
@@ -322,21 +343,5 @@ export function ondasDeCalor(dia, { max, normal }, nd, passado) {
     const { max: previsto, normal: n } = dia(k) || {};
     return existe(previsto) && n ? previsto - n[0] : NaN;
   };
-  const ultimo = ANTECEDENCIAS.at(-1);
-  const ondas = [];
-  for (let inicio = -Math.min(PASSADO_DA_ONDA, nd); inicio <= ultimo; inicio++) {
-    if (!(acima(inicio) >= QUENTE)) continue;
-    let soma = 0;
-    let contados = 0;
-    let [ate, quentes] = [inicio, 0];
-    for (let k = inicio; k <= ultimo && acima(k) >= TREGUA; k++) {
-      soma += acima(k);
-      if (acima(k) < QUENTE) continue;
-      contados++;
-      if (soma / (k - inicio + 1) >= QUENTE) [ate, quentes] = [k, contados];
-    }
-    if (ate >= 0) ondas.push({ inicio, ate, dias: ate - inicio + 1, quentes });
-    inicio = ate;
-  }
-  return ondas;
+  return periodos(acima, -Math.min(PASSADO_DA_ONDA, nd), ANTECEDENCIAS.at(-1), QUENTE, TREGUA).filter((o) => o.ate >= 0);
 }
