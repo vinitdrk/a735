@@ -50,4 +50,5 @@ test('o arquivo para outros aplicativos leva datas, textos e níveis prontos', (
   const { de, ate, nivel, cor, titulo, texto } = avisos[0];
   assert.deepEqual([de, ate, nivel, cor, titulo], ['2026-12-29', '2026-12-30', 2, 'laranja', 'Calor fora do normal']);
   assert.match(texto, /10 de 13 modelos/);
+  assert.match(texto, /Máxima de até 38,2.°C, 6,2.°C acima do normal de 32,0.°C/);
 });

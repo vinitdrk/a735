@@ -1,7 +1,8 @@
 // Os avisos em palavras. Quem escreve é o site, na página e na imagem, e o robô, no arquivo que outros aplicativos leem.
 import { existe, numero } from './numeros.js';
 
-const graus = (x) => `${numero(x, 0)}\u00a0°C`;
+// Com uma casa: arredondados, 38,8 e 32,2 viram 39 e 32, e o aviso laranja parece ter chegado aos 7 °C do vermelho.
+const graus = (x) => `${numero(x, 1)}\u00a0°C`;
 /** Do mais brando ao mais grave. aviso.nivel começa em 1. */
 export const NIVEIS = ['amarelo', 'laranja', 'vermelho', 'roxo'];
 
@@ -9,7 +10,8 @@ export const NIVEIS = ['amarelo', 'laranja', 'vermelho', 'roxo'];
 const TEXTO = {
   calor: (a, p, n) => [
     a.seguidos >= 5 ? 'Onda de calor' : 'Calor fora do normal',
-    `Máxima de até ${graus(p.max)}, com normal de ${graus(n?.[0])}. ` +
+    `Máxima de até ${graus(p.max)}` +
+      (n ? `, ${graus(p.max - n[0])} acima do normal de ${graus(n[0])}. ` : '. ') +
       (a.total ? `${a.quantos} de ${a.total} modelos preveem 5\u00a0°C ou mais acima do normal. ` : '') +
       (a.seguidos > a.ate - a.de + 1 ? `Contando os dias já medidos, seriam ${a.seguidos} seguidos assim.` : ''),
   ],
@@ -36,7 +38,7 @@ const TEXTO = {
   ],
   temporal: (a) => [
     'Temporal possível',
-    `A maioria dos modelos prevê chuva, com rajadas em torno de ${numero(a.valor, 0)}\u00a0km/h.`,
+    `A maioria dos modelos prevê chuva, com rajadas em torno de ${Math.floor(a.valor)}\u00a0km/h.`,
   ],
   seco: (a) => [a.nivel >= 3 ? 'Ar muito seco' : 'Ar seco', `A umidade cai a cerca de ${numero(a.valor, 0)}% à tarde.`],
 };
