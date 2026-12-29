@@ -9,11 +9,13 @@ export const NIVEIS = ['amarelo', 'laranja', 'vermelho', 'roxo'];
 /** Título e explicação. a é o aviso como o robô o calcula; p, o dia mais forte { dia do mês, max, min }; n, [máxima, mínima] normais. */
 const TEXTO = {
   calor: (a, p, n) => [
-    a.seguidos >= 5 ? 'Onda de calor' : 'Calor fora do normal',
+    a.dias >= 5 ? 'Onda de calor' : 'Calor fora do normal',
     `Máxima de até ${graus(p.max)}` +
       (n ? `, ${graus(p.max - n[0])} acima do normal de ${graus(n[0])}. ` : '. ') +
       (a.total ? `${a.quantos} de ${a.total} modelos preveem 5\u00a0°C ou mais acima do normal. ` : '') +
-      (a.seguidos > a.ate - a.de + 1 ? `Contando os dias já medidos, seriam ${a.seguidos} seguidos assim.` : ''),
+      (a.dias > a.jaFaz && a.jaFaz > 0
+        ? `O calor já dura ${a.jaFaz} ${a.jaFaz === 1 ? 'dia' : 'dias'} e deve completar ${a.dias}.`
+        : ''),
   ],
   frio: (a, p, n) => [
     'Frio fora do normal',

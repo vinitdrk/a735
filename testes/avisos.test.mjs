@@ -9,12 +9,15 @@ const comum = { max: 32, min: 20, normal: NORMAL, mm: modelos([0, 0, 0, 0, 0, 0]
 comum.rajada = modelos([20, 20, 20]);
 
 /** Avisos de uma rodada em que só mudam os dias dados. No passado, nada de anormal foi previsto nem aconteceu. */
-function rodar(dias, medidos = {}) {
+function rodar(dias, medidos = {}, previstos = {}) {
   const cheio = (x) => new Float32Array(ND).fill(x);
   const real = { max: cheio(32), min: cheio(20), umidade: cheio(50), forte: Array(ND).fill(false) };
   Object.assign(real, { temporal: Array(ND).fill(false), normal: () => NORMAL });
   for (const [k, max] of Object.entries(medidos)) real.max[ND + +k] = max;
-  const passado = (u, k) => (k < 0 ? { max: real.max[u + k], min: 20, normal: NORMAL } : comum);
+  const passado = (u, k) => {
+    if (k < 0) return { max: real.max[u + k], min: 20, normal: NORMAL };
+    return { ...comum, max: previstos[u + k - ND] ?? comum.max };
+  };
   const dia = (k) => (k < 0 ? passado(ND, k) : { ...comum, maximas: [32, 32], ...dias[k] });
   return avisos({ dia, passado, real, nd: ND });
 }
@@ -22,13 +25,37 @@ const so = (lista, tipo) => lista.filter((a) => a.tipo === tipo);
 
 test('semana comum não tem aviso', () => assert.deepEqual(rodar({}), []));
 
-test('calor junta os dias seguidos, conta os já medidos e quantos modelos concordam', () => {
+test('calor junta os dias, conta os já medidos e quantos modelos concordam', () => {
   const quente = (max) => ({ max, maximas: [38, 37, 36] });
   const lista = rodar({ 0: quente(37), 1: quente(39), 2: quente(38) }, { '-1': 38, '-2': 37.5, '-3': 33 });
   const [calor] = so(lista, 'calor');
-  assert.deepEqual([calor.de, calor.ate, calor.pico, calor.seguidos], [0, 2, 1, 5]);
+  assert.deepEqual([calor.de, calor.ate, calor.pico, calor.dias, calor.jaFaz], [0, 2, 1, 5, 2]);
   assert.deepEqual([calor.quantos, calor.total], [2, 3]);
   assert.equal(so(lista, 'subida').length, 0, 'a subida já está dita no calor');
+});
+
+test('trégua curta não zera a onda de calor; dia ameno zera', () => {
+  // dezembro de 2026: quatro dias quentes, dois menos quentes e mais quatro previstos
+  const previstos = { 0: { max: 37.4 }, 1: { max: 38.5 }, 2: { max: 37.4 }, 3: { max: 37.3 } };
+  const antes = { '-6': 37.5, '-5': 37.9, '-4': 37.6, '-3': 38.4, '-2': 36.7, '-1': 35 };
+  const [onda] = so(rodar(previstos, antes), 'calor');
+  assert.deepEqual([onda.de, onda.ate, onda.dias, onda.jaFaz, onda.nivel], [0, 3, 10, 6, 3]);
+  const [curta] = so(rodar(previstos, { ...antes, '-1': 33 }), 'calor');
+  assert.deepEqual([curta.dias, curta.jaFaz, curta.nivel], [4, 0, 2]);
+});
+
+test('trégua prevista fica dentro do mesmo aviso', () => {
+  const quente = { max: 38.5 };
+  const lista = so(rodar({ 1: quente, 2: quente, 3: { max: 36 }, 4: quente }), 'calor');
+  assert.deepEqual(
+    lista.map((a) => [a.de, a.ate, a.dias]),
+    [[1, 4, 4]],
+  );
+});
+
+test('falha da estação ontem não zera a onda', () => {
+  const [onda] = so(rodar({ 0: { max: 38 }, 1: { max: 38 } }, { '-3': 38, '-2': 38, '-1': NaN }, { '-1': 37.5 }), 'calor');
+  assert.deepEqual([onda.dias, onda.jaFaz], [5, 3]);
 });
 
 test('chuva forte precisa de um terço dos modelos', () => {
@@ -81,7 +108,7 @@ test('nível da chuva: conta os modelos que chegam ao limite da cor', () => {
   assert.deepEqual([b.nivel, b.limite, b.quantos], [4, 80, 2]);
 });
 
-test('calor que dura sobe de cor: laranja com 3 dias seguidos, vermelho com 6, contando os medidos', () => {
+test('calor que dura sobe de cor: laranja com 3 dias, vermelho com 6, contando os medidos', () => {
   const calor = (n, medidos) =>
     so(rodar(Object.fromEntries(Array.from({ length: n }, (_, k) => [k, { max: 37.3 }])), medidos), 'calor')[0].nivel;
   assert.deepEqual(

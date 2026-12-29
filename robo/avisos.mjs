@@ -4,10 +4,19 @@ import { ANTECEDENCIAS } from '../site/js/config.js';
 import { existe } from '../site/js/numeros.js';
 
 /**
- * Dias seguidos de calor, 5 °C acima do normal, que garantem cada cor, como nos avisos do INMET: de 3 a 5 dias, laranja; mais de
- * 5, vermelho. Em 15 anos medidos na A735, houve 17 episódios de 3 dias ou mais, e só 2 passaram de 5.
+ * Onda de calor pela definição de Huth e outros (2000): começa e termina em dia QUENTE, nenhum dia fica abaixo da TREGUA e a
+ * média do período é QUENTE. Assim, um ou dois dias menos quentes no meio não zeram a conta. Os valores são graus acima do normal
+ * do mês. Os 5 °C do INMET são o percentil 97,5 da A735, e 2,6 °C, o 81, os mesmos percentis da definição.
+ */
+const QUENTE = 5;
+const TREGUA = 2.6;
+/**
+ * Dias de onda, com pelo menos 3 deles quentes, que garantem cada cor, como nos avisos do INMET: de 3 a 5, laranja; mais de 5,
+ * vermelho. Em 15 anos medidos na A735, houve 20 episódios de 3 dias ou mais, e 5 passaram de 5.
  */
 const DURACAO = { laranja: 3, vermelho: 6 };
+/** Até quantos dias antes de hoje procurar o começo da onda. */
+const PASSADO_DA_ONDA = 60;
 /** Com menos avisos no passado que isto, não dá para dizer com que frequência eles se confirmam. */
 const MIN_AVISOS = 10;
 
@@ -228,19 +237,23 @@ const emPassos = (avisos, certos) =>
  * @param dia dia(k) da rodada atual
  * @param passado passado(u, k): o dia u + k como a rodada do dia u previa; com k negativo, o medido
  * @param real { max, min, umidade, forte, temporal, mm, mmEra, normal(d) } medidos, por dia
- * @returns [{ tipo, de, ate, pico, valor, nivel, quantos?, total?, limite?, acerto, comum, seguidos? }], com os dias contados a partir
- *   de hoje. acerto: % dos avisos assim que se confirmaram; comum: % de todos os dias em que isso acontece
+ * @returns [{ tipo, de, ate, pico, valor, nivel, quantos?, total?, limite?, acerto, comum, dias?, jaFaz? }], com os dias contados a partir
+ *   de hoje. dias: duração da onda de calor, contando os jaFaz dias que ela já
+ *   tinha antes de hoje; acerto: % dos avisos assim que se confirmaram; comum: % de todos os dias em que isso acontece
  */
 export function avisos({ dia, passado, real, nd }) {
   const saida = [];
   for (const [tipo, regra] of Object.entries(REGRAS)) {
+    const ondas = tipo === 'calor' ? ondasDeCalor(dia, real, nd, passado) : [];
+    const daOnda = (k) => ondas.find((o) => k >= o.inicio && k <= o.ate);
     const grupos = [];
     for (const k of ANTECEDENCIAS) {
       const p = regra.preve(dia, k);
-      if (!p?.sim) continue;
+      // o dia de trégua no meio da onda faz parte dela
+      if (!p || !(p.sim || daOnda(k))) continue;
       p.nivel = regra.nivel(p);
       const ultimo = grupos.at(-1);
-      if (ultimo?.ate === k - 1) {
+      if (ultimo?.ate === k - 1 && daOnda(k) === daOnda(k - 1)) {
         ultimo.ate = k;
         if ((p.nivel - ultimo.p.nivel || p.forca - ultimo.p.forca) > 0) Object.assign(ultimo, { p, pico: k });
       } else grupos.push({ de: k, ate: k, pico: k, p });
@@ -258,8 +271,10 @@ export function avisos({ dia, passado, real, nd }) {
       if (tipo === 'calor') {
         const { maximas = [], normal } = dia(pico);
         Object.assign(aviso, { quantos: maximas.filter((x) => x >= normal[0] + 5).length, total: maximas.length });
-        aviso.seguidos = diasSeguidos(real, nd, de) + ate - de + 1;
-        const pelaDuracao = aviso.seguidos >= DURACAO.vermelho ? 3 : aviso.seguidos >= DURACAO.laranja ? 2 : 1;
+        const { inicio, dias, quentes } = daOnda(pico);
+        aviso.dias = quentes >= DURACAO.laranja ? dias : quentes;
+        aviso.jaFaz = Math.max(0, -inicio);
+        const pelaDuracao = aviso.dias >= DURACAO.vermelho ? 3 : aviso.dias >= DURACAO.laranja ? 2 : 1;
         aviso.nivel = Math.max(pelaDuracao, aviso.nivel);
       }
       saida.push(aviso);
@@ -293,9 +308,35 @@ function frequencia(regra, real, nd) {
   return dias.length ? Math.round((100 * dias.filter(Boolean).length) / dias.length) : null;
 }
 
-/** Dias de calor já medidos, emendados no que começa hoje. */
-function diasSeguidos({ max, normal }, nd, de) {
-  let n = 0;
-  if (de === 0) while (existe(max[nd - 1 - n]) && max[nd - 1 - n] >= normal(nd - 1 - n)[0] + 5) n++;
-  return n;
+/**
+ * Os episódios de calor que chegam até hoje ou começam nos próximos dias.
+ * @returns [{ inicio, ate, dias, quentes }] em dias a partir de hoje; inicio é negativo quando já começou
+ */
+export function ondasDeCalor(dia, { max, normal }, nd, passado) {
+  const acima = (k) => {
+    if (k < 0) {
+      const d = nd + k;
+      // dia que a estação não mediu inteiro: vale o previsto para ele, para a falha não zerar a conta
+      return (existe(max[d]) ? max[d] : (passado(d, 0)?.max ?? NaN)) - normal(d)[0];
+    }
+    const { max: previsto, normal: n } = dia(k) || {};
+    return existe(previsto) && n ? previsto - n[0] : NaN;
+  };
+  const ultimo = ANTECEDENCIAS.at(-1);
+  const ondas = [];
+  for (let inicio = -Math.min(PASSADO_DA_ONDA, nd); inicio <= ultimo; inicio++) {
+    if (!(acima(inicio) >= QUENTE)) continue;
+    let soma = 0;
+    let contados = 0;
+    let [ate, quentes] = [inicio, 0];
+    for (let k = inicio; k <= ultimo && acima(k) >= TREGUA; k++) {
+      soma += acima(k);
+      if (acima(k) < QUENTE) continue;
+      contados++;
+      if (soma / (k - inicio + 1) >= QUENTE) [ate, quentes] = [k, contados];
+    }
+    if (ate >= 0) ondas.push({ inicio, ate, dias: ate - inicio + 1, quentes });
+    inicio = ate;
+  }
+  return ondas;
 }

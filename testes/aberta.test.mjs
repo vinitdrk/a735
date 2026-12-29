@@ -9,7 +9,20 @@ const previsao = {
   prox: [dia(29, 38.2, 24.1, [2, 12, 0.4, 23]), dia(30, 36.9, 23, [9, 12, 8.1, 88]), dia(31, null, 20, null)],
   erro: { max: [null, { lo: -1.2, hi: 1.4 }], min: [] },
   avisos: [
-    { tipo: 'calor', de: 0, ate: 1, pico: 0, valor: 38.2, nivel: 2, quantos: 10, total: 13, acerto: 70, comum: 3, seguidos: 2 },
+    {
+      tipo: 'calor',
+      de: 0,
+      ate: 1,
+      pico: 0,
+      valor: 38.2,
+      nivel: 2,
+      quantos: 10,
+      total: 13,
+      acerto: 70,
+      comum: 3,
+      dias: 10,
+      jaFaz: 6,
+    },
     {
       tipo: 'acumulado',
       de: 0,
@@ -48,7 +61,8 @@ test('o arquivo para outros aplicativos leva datas, textos e níveis prontos', (
   assert.match(avisos[1].texto, /5 de 11 modelos somam 80.mm ou mais em 2 dias\. O mais chuvoso deve ser o dia 30\./);
   assert.equal(avisos[1].acerto, 'Avisos assim se confirmaram em cerca de 50% das vezes.');
   const { de, ate, nivel, cor, titulo, texto } = avisos[0];
-  assert.deepEqual([de, ate, nivel, cor, titulo], ['2026-12-29', '2026-12-30', 2, 'laranja', 'Calor fora do normal']);
+  assert.deepEqual([de, ate, nivel, cor, titulo], ['2026-12-29', '2026-12-30', 2, 'laranja', 'Onda de calor']);
   assert.match(texto, /10 de 13 modelos/);
+  assert.match(texto, /O calor já dura 6 dias e deve completar 10\./);
   assert.match(texto, /Máxima de até 38,2.°C, 6,2.°C acima do normal de 32,0.°C/);
 });
