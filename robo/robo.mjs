@@ -14,6 +14,7 @@ import { emOrdem, lerGuardadas, observacoes } from './observacoes.mjs';
 import {
   BASTANTE,
   DIAS_POR_CONSULTA,
+  atualizarAIFSconjunto,
   buscarHistoricoDosNovos,
   coletar,
   faltaDefinitiva,
@@ -56,6 +57,7 @@ async function coletarTudo(hoje) {
   const rodada = await rodadas();
   const responderam = await coletar(hoje - 3, hoje + 8, hoje);
   await fotografarWN3(rodada.rotaWN3, hoje).catch((e) => aviso(`WeatherNext 3: ${e.message}`));
+  await atualizarAIFSconjunto(hoje).catch((e) => aviso(`AIFS conjunto: ${e.message}`));
   const prox = await proximosDias(hoje, rodada, responderam);
   // a página avisa quando faz tempo que não há uma coleta boa como esta
   if (responderam.size >= BASTANTE && Object.keys(prox[1].max).length >= BASTANTE)

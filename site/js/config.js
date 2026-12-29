@@ -1,8 +1,8 @@
 // O que o site e o robô precisam saber em comum: a estação, os modelos e as variáveis.
 
-export const VERSAO = '2.9';
+export const VERSAO = '3.0';
 /** Formato dos arquivos em dados/. Se o robô publicar outro, a página aberta se recarrega. */
-export const FORMATO = 3;
+export const FORMATO = 4;
 
 export const ESTACAO = { codigo: 'A735', lat: -21.0857, lon: -49.9204, alt: 408, fundacao: 2007 };
 
@@ -13,18 +13,19 @@ export const INICIO_PREVISOES = '2024-01-01';
 export const ANTECEDENCIAS = [0, 1, 2, 3, 4, 5, 6, 7];
 
 export const WN3 = 'google_weathernext3_ensemble_mean';
+export const AIFS_CONJUNTO = 'ecmwf_aifs025_ensemble_mean';
 
-/** conjunto: média de vários cenários do mesmo modelo, em vez de uma previsão só. */
+/** ia: aprendeu com o passado, em vez de resolver a física do ar. conjunto: média de vários cenários, em vez de uma previsão só. */
 // prettier-ignore
 export const MODELOS = [
-  { id: WN3, nome: 'WeatherNext 3', origem: 'Google, IA', conjunto: true },
+  { id: WN3, nome: 'WeatherNext 3', origem: 'Google, IA', ia: true, conjunto: true },
   { id: 'ecmwf_ifs', nome: 'IFS', origem: 'ECMWF' },
-  { id: 'ecmwf_aifs025_single', nome: 'AIFS', origem: 'ECMWF, IA' },
-  { id: 'ecmwf_aifs025_ensemble_mean', nome: 'AIFS conjunto', origem: 'ECMWF, IA', conjunto: true },
+  { id: 'ecmwf_aifs025_single', nome: 'AIFS', origem: 'ECMWF, IA', ia: true },
+  { id: AIFS_CONJUNTO, nome: 'AIFS conjunto', origem: 'ECMWF, IA', ia: true, conjunto: true },
   { id: 'gfs_seamless', nome: 'GFS', origem: 'NOAA' },
-  { id: 'ncep_aigfs025', nome: 'AIGFS', origem: 'NOAA, IA' },
+  { id: 'ncep_aigfs025', nome: 'AIGFS', origem: 'NOAA, IA', ia: true },
   { id: 'icon_seamless', nome: 'ICON', origem: 'DWD, Alemanha' },
-  { id: 'dwd_aicon_global_native', nome: 'AICON', origem: 'DWD, IA' },
+  { id: 'dwd_aicon_global_native', nome: 'AICON', origem: 'DWD, IA', ia: true },
   { id: 'ukmo_seamless', nome: 'UKMO', origem: 'Met Office' },
   { id: 'gem_seamless', nome: 'GEM', origem: 'Canadá' },
   { id: 'meteofrance_seamless', nome: 'ARPEGE', origem: 'Météo-France' },

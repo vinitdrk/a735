@@ -2,12 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { previsaoAberta } from '../robo/aberta.mjs';
 
-const v = (x) => ({ v: x });
+const v = (x, faixa) => ({ v: x, faixa });
 const dia = (n, max, min, chuva) => ({ dia: `2026-12-${n}`, max: max && v(max), min: min && v(min), chuva });
 const previsao = {
   em: Date.UTC(2026, 11, 29, 12),
-  prox: [dia(29, 38.2, 24.1, [2, 12, 0.4, 23]), dia(30, 36.9, 23, [9, 12, 8.1, 88]), dia(31, null, 20, null)],
-  erro: { max: [null, { lo: -1.2, hi: 1.4 }], min: [] },
+  prox: [
+    { ...dia(29, 38.2, 24.1, [2, 12, 0.4, 23]), max: v(38.2, [37, 39.6]) },
+    dia(30, 36.9, 23, [9, 12, 8.1, 88]),
+    dia(31, null, 20, null),
+  ],
   avisos: [
     {
       tipo: 'calor',
@@ -65,4 +68,15 @@ test('o arquivo para outros aplicativos leva datas, textos e níveis prontos', (
   assert.match(texto, /10 de 13 modelos/);
   assert.match(texto, /Já dura 6 dias e deve completar 10\./);
   assert.match(texto, /Máxima de até 38,2.°C, 6,2.°C acima do normal\./);
+});
+
+test('a previsão de hoje sai corrigida pelas medições', () => {
+  // às 14h a estação já mediu 39 °C; a receita das 14h não tem coeficientes, então vale a curva
+  const horas = [null, ...Array.from({ length: 14 }, (_, i) => [25 + i, 25 + i, 24 + i])];
+  const curva = [null, ...Array.from({ length: 24 }, (_, i) => (i < 14 ? 25 + i : 38 - (i - 13)))];
+  const receita = Array(25).fill([[-0.2, 0.3], null]);
+  const { dias } = previsaoAberta({ ...previsao, dodia: { curva, horas, max: receita, min: receita } }, normal);
+  assert.deepEqual([dias[0].max, dias[0].faixaMax, dias[0].medidoAte], [38, [38, 38.3], 14]);
+  assert.deepEqual([dias[0].min, dias[0].faixaMin], [24, [23.8, 24]]);
+  assert.equal(dias[1].medidoAte, undefined, 'só hoje tem medições');
 });

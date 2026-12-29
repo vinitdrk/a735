@@ -43,7 +43,7 @@ def erros():
 
 def alertas():
     # avisos e confirmados com 1 e 5 dias de antecedência, da conferir() de robo/avisos.mjs, em 29/12/2026
-    placar = [('Subida', 56, 53, 35, 26), ('Ar seco', 24, 21, 36, 19), ('Queda', 46, 38, 38, 31), ('Frio', 44, 36, 36, 27), ('Calor', 22, 16, 25, 15), ('Chuva forte', 34, 16, 37, 18), ('Temporal', 28, 9, 31, 9), ('Geada', 2, 2, 2, 2)]
+    placar = [('Subida', 60, 56, 40, 32), ('Queda', 47, 42, 38, 30), ('Ar seco', 24, 21, 36, 19), ('Frio', 55, 43, 40, 31), ('Calor', 25, 18, 22, 16), ('Chuva forte', 34, 16, 37, 18), ('Temporal', 28, 9, 31, 9), ('Geada', 5, 4, 4, 2)]
     pct = lambda a, c: f'{c} de {a} ({round(100 * c / a)}%)' if a >= 10 else f'{c} de {a}'
     return tabela(['Alerta', '1 dia antes', '5 dias antes'], [[n, pct(a, b), pct(c, d)] for n, a, b, c, d in placar]) + '<p>A chuva acumulada foi medida à parte: das 172 rodadas com alerta, 100 se confirmaram (58%).</p>'
 

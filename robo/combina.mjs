@@ -1,111 +1,130 @@
 // Previsão combinada da A735: máxima e mínima do dia, em duas etapas.
-// 1. Média dos modelos: cada um perde o viés dos 30 dias anteriores e pesa pelo erro que teve nos 90 anteriores (1 / erro quadrático²).
+// 1. Média dos modelos: cada um perde o próprio viés e pesa pelo erro que costuma ter. Nas duas contas os dias recentes valem
+//    mais (memoria.mjs).
 // 2. Ajuste pelo tempo previsto (ajuste.mjs): desconta o que essa média costuma errar em dias parecidos.
 // Para cada data do passado só entra o que veio antes dela: a medição até a véspera e, onde a estação falhou, o ERA5 depois de 6 dias.
-import { ANTECEDENCIAS } from '../site/js/config.js';
-import { existe } from '../site/js/numeros.js';
+import { ANTECEDENCIAS, MODELOS } from '../site/js/config.js';
+import { existe, media } from '../site/js/numeros.js';
 import { aprender, descrever } from './ajuste.mjs';
+import { margens } from './margem.mjs';
+import { chegadas, lembrar } from './memoria.mjs';
 
-export const DIAS_VIES = 30;
-export const DIAS_PESO = 90;
-/** Dias até o ERA5 de uma data ficar disponível. */
-export const ATRASO_ERA = 6;
 const MIN_VIES = 7;
 const MIN_PESO = 10;
 const MIN_MODELOS = 4;
+/** Com poucos dias, parte do viés medido é acaso: desconta n / (n + 30) dele. */
+const FREIO_VIES = 30;
 /** Piso do erro quadrático (°C²): sem ele, um acerto por acaso levaria quase todo o peso. */
 const PISO_ERRO = 0.05;
+const DE_IA = new Set(MODELOS.filter((m) => m.ia).map((m) => m.id));
 
 const umaCasa = (x) => +x.toFixed(1);
 const duasCasas = (x) => +x.toFixed(2);
-const quadrado = (x) => x * x;
-const igual = (x) => x;
-
-/**
- * O que se sabe de cada modelo no dia u.
- *
- * Modelo sem previsões guardadas nessa antecedência (novo, ou com rodada curta) usa a antecedência menor mais próxima que
- * tiver: o viés de lá e o erro de lá vezes o quanto os outros pioram até aqui. Nunca pesa mais que o melhor com histórico próprio.
- *
- * @param F previsões: F[modelo][dia]; C: as mesmas, corrigidas
- * @param regua (j, u) → valor real do dia j conhecido no dia u
- * @param menores [{F, C}] das antecedências menores, da mais próxima para o próprio dia
- * @param modelos se vier, calcula também o erro mostrado na tabela
- */
-function conhecer({ F, C, regua, u, menores, modelos }) {
-  const media = (serie, dias, f) => {
-    let soma = 0;
-    let n = 0;
-    for (let j = Math.max(0, u - dias); j < u; j++) {
-      const real = regua(j, u);
-      const x = serie?.[j];
-      if (!existe(real) || !existe(x)) continue;
-      soma += f(x - real);
-      n++;
-    }
-    return { valor: n ? soma / n : 0, n };
-  };
-  /** A primeira das antecedências menores em que o modelo tem dias bastantes: [média, antecedência]. */
-  const emprestar = (qual, m, dias, f, minimo) => {
-    for (const menor of menores) {
-      const r = media(menor[qual][m], dias, f);
-      if (r.n >= minimo) return [r.valor, menor];
-    }
-    return null;
-  };
-
-  const vies = {};
-  const quadratico = {};
-  const erro = {};
-  const semHistorico = {};
-  for (const m of modelos || Object.keys(F)) {
-    const v = media(F[m], DIAS_VIES, igual);
-    const viesDeLa = v.n < MIN_VIES && emprestar('F', m, DIAS_VIES, igual, MIN_VIES);
-    if (v.n >= MIN_VIES) vies[m] = v.valor;
-    else if (viesDeLa) vies[m] = viesDeLa[0];
-
-    const e = media(C[m], DIAS_PESO, quadrado);
-    const erroDeLa = e.n < MIN_PESO && emprestar('C', m, DIAS_PESO, quadrado, MIN_PESO);
-    if (e.n >= MIN_PESO) quadratico[m] = e.valor;
-    else if (erroDeLa) semHistorico[m] = erroDeLa;
-
-    if (modelos) {
-      const fonte = erroDeLa ? erroDeLa[1] : { F, C };
-      erro[m] = {
-        cru: media(fonte.F[m], DIAS_PESO, Math.abs).valor,
-        corrigido: media(fonte.C[m], DIAS_PESO, Math.abs).valor,
-        emprestado: v.n < MIN_VIES || e.n < MIN_PESO,
-      };
-    }
-  }
-
-  const comHistorico = Object.keys(quadratico);
-  const melhor = Math.min(...comHistorico.map((m) => quadratico[m]));
-  for (const [m, [erroLa, la]] of Object.entries(semHistorico)) {
-    const pioras = comHistorico
-      .map((outro) => [quadratico[outro], media(la.C[outro], DIAS_PESO, quadrado)])
-      .filter(([, x]) => x.n >= MIN_PESO && x.valor)
-      .map(([aqui, x]) => aqui / x.valor)
-      .sort((a, b) => a - b);
-    if (pioras.length >= MIN_MODELOS) quadratico[m] = Math.max(melhor, erroLa * pioras[pioras.length >> 1]);
-  }
-
-  const peso = Object.fromEntries(Object.entries(quadratico).map(([m, e]) => [m, 1 / Math.max(e, PISO_ERRO) ** 2]));
-  return { vies, peso, erro };
-}
 
 /** Média ponderada das previsões corrigidas. Com menos de 4 modelos não há combinação. */
-function junta(valores, peso) {
+function junta(corrigidas, peso) {
   let soma = 0;
   let total = 0;
   let n = 0;
-  for (const m in valores) {
-    if (!existe(valores[m]) || !peso[m]) continue;
-    soma += valores[m] * peso[m];
+  for (const m in corrigidas) {
+    if (!peso[m]) continue;
+    soma += corrigidas[m] * peso[m];
     total += peso[m];
     n++;
   }
-  return n >= MIN_MODELOS ? { valor: soma / total, total } : null;
+  if (n < MIN_MODELOS) return null;
+  const valores = Object.values(corrigidas);
+  const centro = media(valores);
+  const grupo = (deIa) => media(Object.keys(corrigidas).flatMap((m) => (DE_IA.has(m) === deIa ? corrigidas[m] : [])));
+  return {
+    valor: soma / total,
+    total,
+    /** Quanto os modelos de IA preveem a mais que os físicos; 0 quando falta um dos grupos. */
+    ia: grupo(true) - grupo(false) || 0,
+    /** Desvio padrão entre os modelos. */
+    desacordo: Math.sqrt(media(valores.map((x) => (x - centro) ** 2))),
+  };
+}
+
+/**
+ * O histórico de uma variável numa antecedência: quanto cada modelo costumava errar em cada data.
+ *
+ * Modelo sem previsões guardadas aqui (novo, ou com rodada curta) usa a antecedência menor mais próxima que tiver: o viés de lá
+ * e o erro de lá vezes o quanto os outros pioram até aqui. Nunca pesa mais que o melhor com histórico próprio.
+ */
+class Historico {
+  /**
+   * @param F previsões: F[modelo][dia]; real: valor medido ou do ERA5 em cada dia
+   * @param chegam quando cada valor real ficou conhecido (memoria.mjs)
+   * @param menores os históricos das antecedências menores, da mais próxima para o próprio dia
+   */
+  constructor({ F, l, real, chegam, menores }) {
+    Object.assign(this, { F, C: {}, vieses: {}, quadrados: {}, real, chegam, menores });
+    for (const m in F) this.vieses[m] = this.#lembrar(F[m], (x) => x);
+    for (const m in F) {
+      this.C[m] = F[m].map((x, d) => x - (this.vies(m, d - l) ?? NaN));
+      this.quadrados[m] = this.#lembrar(this.C[m], (x) => x * x);
+    }
+  }
+  #lembrar(serie, f) {
+    return lembrar(
+      serie.map((x, d) => f(x - this.real[d])),
+      this.chegam,
+    );
+  }
+  /** O primeiro histórico, a partir deste, em que o modelo tinha dias bastantes no dia u. */
+  #com(qual, m, u, minimo) {
+    return [this, ...this.menores].find((h) => h[qual][m]?.dias[u] >= minimo);
+  }
+
+  /** Quanto descontar do modelo no dia u, ou null se ainda não se sabe. */
+  vies(m, u) {
+    const h = this.#com('vieses', m, u, MIN_VIES);
+    if (!h) return null;
+    const { media: erro, dias } = h.vieses[m];
+    return (erro[u] * dias[u]) / (dias[u] + FREIO_VIES);
+  }
+
+  /** O peso de cada modelo no dia u: 1 / erro quadrático. */
+  pesos(modelos, u) {
+    const proprio = {};
+    const deLa = {};
+    for (const m of modelos) {
+      const h = this.#com('quadrados', m, u, MIN_PESO);
+      if (h === this) proprio[m] = this.quadrados[m].media[u];
+      else if (h) deLa[m] = h.quadrados;
+    }
+    const erros = { ...proprio };
+    for (const [m, la] of Object.entries(deLa)) {
+      const pioras = Object.keys(proprio)
+        .filter((outro) => la[outro]?.dias[u] >= MIN_PESO && la[outro].media[u])
+        .map((outro) => proprio[outro] / la[outro].media[u])
+        .sort((a, b) => a - b);
+      if (pioras.length < MIN_MODELOS) continue;
+      const melhor = Math.min(...Object.values(proprio));
+      erros[m] = Math.max(melhor, la[m].media[u] * pioras[pioras.length >> 1]);
+    }
+    return Object.fromEntries(Object.entries(erros).map(([m, e]) => [m, 1 / Math.max(e, PISO_ERRO)]));
+  }
+
+  /** A média ponderada dos modelos com o que se sabia no dia u. */
+  juntar(previstas, u) {
+    const corrigidas = {};
+    for (const m in previstas) {
+      const vies = this.vies(m, u);
+      if (existe(previstas[m]) && vies !== null) corrigidas[m] = previstas[m] - vies;
+    }
+    const peso = this.pesos(Object.keys(corrigidas), u);
+    const junto = junta(corrigidas, peso);
+    return junto && { ...junto, corrigidas, peso };
+  }
+
+  /** Erro médio recente de um modelo, sem e com a correção, como aparece na tabela. */
+  erroDe(m, u) {
+    const h = this.#com('quadrados', m, u, MIN_PESO) ?? this;
+    const erro = (serie) => (serie ? h.#lembrar(serie, Math.abs).media[u] : NaN);
+    return { cru: erro(h.F[m]), corrigido: erro(h.C[m]), emprestado: h !== this };
+  }
 }
 
 /** Quanto a combinada errou no último ano, só contra dias medidos na estação, ao lado do melhor modelo sozinho. */
@@ -114,24 +133,21 @@ function avaliacao({ B, F, C, medido, hoje }) {
   for (let d = Math.max(0, hoje - 365); d < hoje; d++) if (existe(medido[d]) && existe(B[d])) dias.push(d);
   const n = dias.length;
   if (n < 30) return null;
-  const erros = dias.map((d) => medido[d] - B[d]).sort((a, b) => a - b);
-  const quantil = (p) => umaCasa(erros[Math.round(p * (n - 1))]);
+  const erros = dias.map((d) => Math.abs(medido[d] - B[d]));
   const melhorDe = (series) => {
     let melhor = null;
     for (const m in series) {
       const com = dias.filter((d) => existe(series[m][d]));
       if (com.length <= 0.8 * n) continue;
-      const mae = com.reduce((s, d) => s + Math.abs(series[m][d] - medido[d]), 0) / com.length;
+      const mae = media(com.map((d) => Math.abs(series[m][d] - medido[d])));
       if (!melhor || mae < melhor[1]) melhor = [m, mae];
     }
     return melhor && [melhor[0], duasCasas(melhor[1])];
   };
   return {
     n,
-    mae: duasCasas(erros.reduce((s, x) => s + Math.abs(x), 0) / n),
-    lo: quantil(0.1),
-    hi: quantil(0.9),
-    ate2: Math.round((100 * erros.filter((x) => Math.abs(x) <= 2).length) / n),
+    mae: duasCasas(media(erros)),
+    ate2: Math.round((100 * erros.filter((x) => x <= 2).length) / n),
     cru: melhorDe(F),
     cor: melhorDe(C),
   };
@@ -139,7 +155,7 @@ function avaliacao({ B, F, C, medido, hoje }) {
 
 /**
  * @param F F[variável][antecedência][modelo] = Float32Array(nd)
- * @param tempo tempo[antecedência][dia] = { chuva, sol, orvalho } previstos, na média dos modelos
+ * @param tempo tempo[antecedência][dia] = { chuva, sol, orvalho, vento } previstos, na média dos modelos
  * @param est medido na estação; era: ERA5 ajustado, para o que ela não mediu
  * @param hoje índice do dia de hoje
  * @param prox prox[k]: rodada atual para hoje + k, com { max: { modelo: valor }, min, tempo }
@@ -150,89 +166,87 @@ export function combinar({ d0, nd, F, tempo, est, era, hoje, prox, emitidas }) {
   for (const v of ['max', 'min']) {
     saida.serie[v] = [];
     saida.erro[v] = [];
-    /** O valor real do dia j que se conhece no dia u. */
-    const regua = (j, u) => {
-      if (existe(est[v][j])) return est[v][j];
-      return u >= j + ATRASO_ERA ? (era?.[v][j] ?? NaN) : NaN;
-    };
+    const real = Float32Array.from({ length: nd }, (_, d) => (existe(est[v][d]) ? est[v][d] : (era?.[v][d] ?? NaN)));
+    const chegam = chegadas(est[v], era?.[v], hoje);
 
-    const menores = []; // as antecedências já feitas, da mais próxima para o próprio dia
-    let vespera = null; // média da antecedência anterior: a mesma rodada, um dia antes
-    let atualVespera = NaN;
+    const menores = []; // os históricos das antecedências já feitas, da mais próxima para o próprio dia
+    const faixaCom = []; // por antecedência: do desacordo entre os modelos à faixa de 80%
+    const atuais = [];
+    let vespera = null; // a antecedência anterior: a mesma rodada, um dia antes
     for (const l of ANTECEDENCIAS) {
       // etapa 1: a média dos modelos em cada dia do passado e na rodada atual
-      const f = F[v][l];
-      const C = Object.fromEntries(Object.keys(f).map((m) => [m, new Float32Array(nd).fill(NaN)]));
-      const media = new Float32Array(nd).fill(NaN);
-      for (let d = 0; d < hoje; d++) {
-        const { vies, peso } = conhecer({ F: f, C, regua, u: d - l, menores });
-        const corrigidas = {};
-        for (const m in vies) if (existe(f[m]?.[d])) corrigidas[m] = C[m][d] = f[m][d] - vies[m];
-        const b = junta(corrigidas, peso);
-        if (b) media[d] = b.valor;
-      }
-      const atual =
-        prox[l] && rodadaAtual(prox[l][v], conhecer({ F: f, C, regua, u: hoje, menores, modelos: Object.keys(prox[l][v]) }));
+      const historico = new Historico({ F: F[v][l], l, real, chegam, menores });
+      const juntos = Array.from({ length: hoje }, (_, d) =>
+        historico.juntar(Object.fromEntries(Object.entries(F[v][l]).map(([m, serie]) => [m, serie[d]])), d - l),
+      );
+      const atual = prox[l] && historico.juntar(prox[l][v], hoje);
+      atuais.push(atual);
 
       // etapa 2: o ajuste pelo tempo previsto
-      vespera ??= media;
-      const erros = media.map((x, d) => est[v][d] - x);
+      const daVespera = { juntos: vespera ?? juntos, tempo: tempo[Math.max(0, l - 1)] };
+      const erros = juntos.map((x, d) => (x ? est[v][d] - x.valor : NaN));
       const erroOntem = (d) => (l ? undefined : erros[d - 1] || 0);
-      const tracos = Array.from({ length: hoje }, (_, d) =>
-        descrever({ dia: d0 + d, tempo: tempo[l][d], valor: media[d], ontem: vespera[d - 1], erroOntem: erroOntem(d) }),
-      );
+      const traco = (d, junto, previsto, ontem, tempoOntem) =>
+        junto && ontem && tempoOntem
+          ? descrever({
+              dia: d0 + d,
+              tempo: previsto,
+              ...junto,
+              ontem: ontem.valor,
+              solOntem: tempoOntem.sol,
+              erroOntem: erroOntem(d),
+            })
+          : null;
+      const tracos = juntos.map((x, d) => traco(d, x, tempo[l][d], daVespera.juntos[d - 1], daVespera.tempo[d - 1]));
       const corrigir = aprender(tracos, erros);
       const publicadas = emitidas[v][l] || {};
-      const final = media.map((x, d) => {
+      const final = Float32Array.from(juntos, (x, d) => {
         // o que foi mesmo publicado vale mais que a simulação
         if (d in publicadas) return publicadas[d];
-        return x + ((tracos[d] && corrigir(tracos[d], d - l)) ?? 0);
+        return x ? x.valor + ((tracos[d] && corrigir(tracos[d], d - l)) ?? 0) : NaN;
       });
       if (atual) {
-        const ontem = l ? atualVespera : media[hoje - 1];
-        const x = descrever({ dia: d0 + hoje + l, tempo: prox[l].tempo, valor: atual.valor, ontem, erroOntem: erroOntem(hoje) });
+        const ontem = l ? [atuais[l - 1], prox[l - 1].tempo] : [juntos[hoje - 1], tempo[0][hoje - 1]];
+        const x = traco(hoje + l, atual, prox[l].tempo, ...ontem);
         const ajuste = x && corrigir(x, hoje);
+        const linha = ([m, valor]) => {
+          const { cru, corrigido, emprestado } = historico.erroDe(m, hoje);
+          const fatia = Math.round((100 * (atual.peso[m] || 0)) / atual.total);
+          return [m, [umaCasa(valor), fatia, umaCasa(cru), umaCasa(corrigido), emprestado ? 1 : 0]];
+        };
         saida.prox[l] = {
           ...saida.prox[l],
-          [v]: { v: umaCasa(atual.valor + (ajuste ?? 0)), ajuste: existe(ajuste) ? umaCasa(ajuste) : null, m: atual.m },
+          [v]: {
+            v: umaCasa(atual.valor + (ajuste ?? 0)),
+            ajuste: existe(ajuste) ? umaCasa(ajuste) : null,
+            m: Object.fromEntries(Object.entries(atual.corrigidas).map(linha)),
+          },
         };
       }
 
-      const erro = avaliacao({ B: final, F: f, C, medido: est[v], hoje });
+      const desvios = final.map((x, d) => est[v][d] - x);
+      faixaCom.push(
+        margens(
+          desvios,
+          juntos.map((x) => x?.desacordo ?? NaN),
+        ),
+      );
+      const erro = avaliacao({ B: final, F: F[v][l], C: historico.C, medido: est[v], hoje });
       if (erro) {
-        let soma = 0;
-        let n = 0;
-        for (let j = Math.max(0, hoje - DIAS_PESO); j < hoje; j++) {
-          const real = regua(j, Infinity);
-          if (!existe(real) || !existe(final[j])) continue;
-          soma += Math.abs(final[j] - real);
-          n++;
-        }
-        erro.m90 = n ? duasCasas(soma / n) : null;
+        const absolutos = final.map((x, d) => Math.abs(x - real[d]));
+        erro.recente = duasCasas(lembrar(absolutos, chegam).media[hoje]);
       }
       saida.erro[v][l] = erro;
       saida.serie[v][l] = Array.from(final, (x) => (existe(x) ? umaCasa(x) : null));
 
-      menores.unshift({ F: f, C });
-      vespera = media;
-      atualVespera = atual?.valor ?? NaN;
+      menores.unshift(historico);
+      vespera = juntos;
     }
+    // a faixa de hoje usa os erros de 1 dia antes: os do próprio dia só valem para as últimas horas
+    atuais.forEach((atual, k) => {
+      const lados = atual && faixaCom[Math.max(1, k)](atual.desacordo);
+      if (lados) saida.prox[k][v].faixa = lados.map((x) => umaCasa(saida.prox[k][v].v + x));
+    });
   }
   return saida;
-}
-
-/**
- * A média dos modelos na rodada atual e, por modelo:
- * [previsão corrigida, peso em %, erro sem correção, erro corrigido, erro emprestado do mesmo dia].
- */
-function rodadaAtual(previstas, { vies, peso, erro }) {
-  const corrigidas = {};
-  for (const m in previstas) if (existe(previstas[m]) && vies[m] != null) corrigidas[m] = previstas[m] - vies[m];
-  const b = junta(corrigidas, peso);
-  if (!b) return null;
-  const linha = ([m, x]) => {
-    const fatia = peso[m] ? Math.round((100 * peso[m]) / b.total) : 0;
-    return [m, [umaCasa(x), fatia, umaCasa(erro[m].cru), umaCasa(erro[m].corrigido), erro[m].emprestado ? 1 : 0]];
-  };
-  return { valor: b.valor, m: Object.fromEntries(Object.entries(corrigidas).map(linha)) };
 }

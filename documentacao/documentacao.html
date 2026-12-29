@@ -48,7 +48,7 @@ svg .s { fill: var(--suave); }
 
 <h1>A735: como o site funciona</h1>
 <p class="lide">Documentação do site que confere modelos de previsão do tempo contra a estação do INMET em José Bonifácio (SP) e publica uma previsão própria.</p>
-<p>Site: <a href="https://vinitdrk.github.io/a735/">vinitdrk.github.io/a735</a>. Código e dados: <a href="https://github.com/vinitdrk/a735">github.com/vinitdrk/a735</a>. Texto da versão 2.9, de 29 de dezembro de 2026. Os números de acerto são dessa data e mudam com o tempo; os atuais estão no site.</p>
+<p>Site: <a href="https://vinitdrk.github.io/a735/">vinitdrk.github.io/a735</a>. Código e dados: <a href="https://github.com/vinitdrk/a735">github.com/vinitdrk/a735</a>. Texto da versão 3.0, de 29 de dezembro de 2026. Os números de acerto são dessa data e mudam com o tempo; os atuais estão no site.</p>
 
 <ol class="sumario">
 <li><a href="#s1">1. O que o site responde</a></li>
@@ -78,7 +78,7 @@ svg .s { fill: var(--suave); }
 
 <h2 id="s2">2. De onde vêm os dados</h2>
 <h3>Medições</h3>
-<p>A estação automática A735 do INMET mede desde setembro de 2007, a 408 m de altitude. O INMET transmite as leituras de hora em hora pela rede da Organização Meteorológica Mundial (WIS2), e o robô as recolhe quatro vezes por dia. Quando sai o arquivo oficial do INMET, ele corrige e completa o que faltar. Um CSV baixado do site do INMET também pode ser enviado à mão (seção 9).</p>
+<p>A estação automática A735 do INMET mede desde setembro de 2007, a 408 m de altitude. O INMET transmite as leituras de hora em hora pela rede da Organização Meteorológica Mundial (WIS2), e o robô as recolhe a cada execução. Quando sai o arquivo oficial do INMET, ele corrige e completa o que faltar. Um CSV baixado do site do INMET também pode ser enviado à mão (seção 9).</p>
 <p>O INMET marca a hora que terminou, em UTC. O site converte tudo para o horário de Brasília e conta o dia da 1h à meia-noite. Um dia só vale com pelo menos 20 horas medidas.</p>
 <h3>Quando a estação falha</h3>
 <p>No lugar do que a A735 não mediu entra a reanálise ERA5, ajustada à estação pelo desvio médio entre as duas na mesma hora e época do ano. Em trechos medidos e escondidos de propósito, ela errou 1,1 °C, na hora e na máxima do dia. A chuva entra sem ajuste, e chuva localizada o ERA5 representa mal.</p>
@@ -89,7 +89,7 @@ svg .s { fill: var(--suave); }
 <li><b>Umidade baixa demais</b> por longos períodos entre 2009 e 2014. Em 2013, o mínimo do dia ficou uns 25 pontos abaixo do esperado. A lista de ar mais seco ignora esses dias.</li>
 </ul>
 <h3>Previsões</h3>
-<p>Vêm do Open-Meteo, que guarda o que cada modelo previa com 0 a 7 dias de antecedência desde janeiro de 2024. Ele não guarda o WeatherNext 3, então o robô salva essas previsões por conta própria desde 26 de dezembro de 2026.</p>
+<p>Vêm do Open-Meteo, que guarda o que cada modelo previa com 0 a 7 dias de antecedência desde janeiro de 2024. Ele não guarda o WeatherNext 3, então o robô salva essas previsões por conta própria desde 26 de dezembro de 2026. A rodada atual do AIFS conjunto também chega lá com mais de um dia de atraso, e por isso vem do servidor de conjuntos.</p>
 <p>Valores impossíveis são descartados antes de entrar na conta, com o dia inteiro daquele modelo. Já apareceram −56 °C, rajada de 1.280 km/h e radiação de 3.100 W/m².</p>
 
 <h2 id="s3">3. Modelos comparados</h2>
@@ -132,11 +132,12 @@ svg .s { fill: var(--suave); }
 <p>A opção desconta de cada modelo o erro médio dos 30 dias anteriores, separado por hora do dia. Usa só o que já se sabia quando a previsão foi feita, e precisa de pelo menos 7 dias. A chuva não passa por correção.</p>
 
 <h2 id="s5">5. A previsão combinada</h2>
-<p>É a previsão do site para a máxima e a mínima, refeita a cada coleta em três passos.</p>
+<p>É a previsão do site para a máxima e a mínima, refeita a cada coleta em quatro passos.</p>
 <ol>
-<li><b>Tirar o viés.</b> Cada modelo perde o erro médio dele nos 30 dias anteriores.</li>
-<li><b>Pesar pelo acerto.</b> O peso é 1 dividido pelo quadrado do erro quadrático médio dos últimos 90 dias. Quem erra o dobro conta dezesseis vezes menos. Os pesos são separados para a máxima, a mínima e cada dia de antecedência.</li>
-<li><b>Aprender com dias parecidos.</b> A média ainda erra de modo previsível em certos tipos de tempo. O robô procura, nos últimos três anos, os dias mais parecidos em chuva, sol, umidade, temperatura e época do ano, e desconta o que a média costumou errar neles.</li>
+<li><b>Tirar o viés.</b> Cada modelo perde o erro médio que vinha tendo. Os dias recentes contam mais: cada dia vale 1% menos que o seguinte e, em 70 dias, metade.</li>
+<li><b>Pesar pelo acerto.</b> O peso é 1 dividido pelo erro quadrático médio, com a mesma memória. Quem erra o dobro conta quatro vezes menos. Os pesos são separados para a máxima, a mínima e cada dia de antecedência.</li>
+<li><b>Aprender com dias parecidos.</b> A média ainda erra de modo previsível em certos tipos de tempo. O robô procura, nos últimos três anos, os dias mais parecidos em chuva, umidade, sol do dia e da véspera, vento da madrugada, temperatura, época do ano e distância entre os modelos de IA e os físicos. Depois desconta o que a média costumou errar neles.</li>
+<li><b>Conferir com a estação.</b> A previsão de hoje muda com a temperatura da última hora e com a maior e a menor até agora. Na simulação do último ano, com medições até as 13h, o erro da máxima do dia caiu de 0,7 para 0,45 °C. Essa correção fica fora do ranking e das tabelas de acerto, porque os modelos não têm a mesma vantagem.</li>
 </ol>
 <p>Pesos, vieses e ajustes mudam sozinhos a cada coleta. Um modelo sem histórico numa antecedência usa o da antecedência menor mais próxima e nunca pesa mais que o melhor. Rodada com mais de 36 horas fica fora.</p>
 <figure>
@@ -144,16 +145,21 @@ svg .s { fill: var(--suave); }
 <figcaption>Erro médio por antecedência no último ano, em 365 dias medidos. "Melhor modelo" é o modelo sozinho que menos errou em cada antecedência, sem correção.</figcaption>
 </figure>
 <!--TABELA_ERRO-->
-<p>A <b>faixa colorida</b> em volta de cada valor cobre 8 de cada 10 erros do último ano. Os números de acerto antes de 26 de dezembro de 2026 são uma simulação da receita atual, em que cada data só usa o que veio antes dela. Desde então, conta o que foi publicado.</p>
+<p>A <b>faixa colorida</b> em volta de cada valor cobre 8 de cada 10 erros do último ano e alarga quando os modelos discordam. Com largura fixa, a máxima de 3 dias antes caía nela em 92% dos dias de acordo e em só 67% dos de desacordo. Agora fica perto de 80% nos dois casos.</p>
+<p>Os números de acerto antes de 26 de dezembro de 2026 são uma simulação da receita atual, em que cada data só usa o que veio antes dela. Desde então, conta o que foi publicado.</p>
 <h3>O que foi testado e não entrou</h3>
 <ul>
 <li>Pesos diferentes para calor, frente fria e chuva: oito variações, nenhuma com ganho consistente.</li>
+<li>Trocar os dias parecidos por árvores de decisão (LightGBM): pior sozinha, e misturada melhora só 1%. Por regressão linear nos modelos: na máxima, pior até que a receita anterior.</li>
+<li>Corrigir os próximos dias pelo erro de ontem: nada na máxima, quase nada na mínima.</li>
+<li>Treinar também com dias do ERA5, juntar as antecedências num ajuste só, misturar memória curta e longa, ignorar erros extremos: menos de 0,3% de diferença, ou pior.</li>
+<li>Usar as medições da noite na mínima de amanhã: 3 a 6% a menos de erro, mas só depois das 20h.</li>
 <li>AIGEFS e HGEFS: efeito quase nulo em 314 dias. GEML: só 17 dias de dados, com resultado misto.</li>
 <li>Aposentar algum modelo: tirando um por vez em 622 dias, nenhum atrapalhava o bastante para sair.</li>
 </ul>
 
 <h2 id="s6">6. Chance de chuva</h2>
-<p>É a chance de cair 1 mm ou mais em algum momento do dia. Uma regressão logística olha quantos modelos preveem chuva e quanto, e responde com que frequência choveu de verdade quando a previsão era parecida. As médias de cenários ficam fora, porque espalham a chuva. O resultado sai de 5 em 5%, entre 5 e 95%. Os milímetros são a mediana dos modelos.</p>
+<p>É a chance de cair 1 mm ou mais em algum momento do dia. Uma regressão logística olha quantos modelos preveem chuva e quanto, e responde com que frequência choveu de verdade quando a previsão era parecida. Pesa mais quem costuma acertar a chuva daqui, com o erro elevado ao cubo: com 1 dia ou mais de antecedência, AIFS conjunto, AIGFS e AIFS somam mais de dois terços do peso. O resultado sai de 5 em 5%, entre 5 e 95%. Os milímetros são a mediana, com os mesmos pesos. Nos dias de 2025 com pluviômetro, a chance ficou 6% mais certeira do que com pesos iguais (nota de Brier).</p>
 <p>A referência é o pluviômetro e, sem ele, o ERA5. Como o ERA5 chuvisca demais, nele só contam 2 mm ou mais, o que acontece com a mesma frequência que 1 mm na estação.</p>
 
 <h2 id="s7">7. Alertas</h2>
@@ -213,7 +219,7 @@ svg .s { fill: var(--suave); }
 </svg>
 <figcaption>O caminho dos dados. Não há servidor próprio nem chave de acesso: tudo roda no GitHub.</figcaption>
 </figure>
-<p>O robô roda às 2h23, 8h23, 14h23 e 20h23 de Brasília e a cada mudança no código. Leva cerca de um minuto, e o GitHub às vezes atrasa o início. Mudança de código passa antes pelos testes automáticos: com defeito, não chega ao site.</p>
+<p>O robô é chamado de hora em hora, no minuto 37, e a cada mudança no código. Leva cerca de um minuto. O GitHub atrasa ou pula várias dessas chamadas, e por isso elas são tantas. O repositório só guarda dados novos a cada 5 horas, para não crescer à toa. Entre uma execução e outra, a aba Previsão busca sozinha as leituras novas da estação e refaz a conta de hoje. Mudança de código passa antes pelos testes automáticos: com defeito, não chega ao site.</p>
 <table class="quebra">
 <thead><tr><th>Quero…</th><th>Como</th></tr></thead>
 <tbody>
@@ -245,7 +251,7 @@ svg .s { fill: var(--suave); }
 <tbody>
 <tr><td><code>formato</code></td><td>Hoje, 1. Só muda se um campo mudar de nome ou de sentido</td></tr>
 <tr><td><code>atualizada</code></td><td>Data e hora da coleta, em UTC</td></tr>
-<tr><td><code>dias[]</code></td><td><code>dia</code>, <code>max</code>, <code>min</code>, <code>faixaMax</code>, <code>faixaMin</code>, <code>normalMax</code>, <code>normalMin</code>, <code>chanceDeChuva</code> (%), <code>mm</code></td></tr>
+<tr><td><code>dias[]</code></td><td><code>dia</code>, <code>max</code>, <code>min</code>, <code>faixaMax</code>, <code>faixaMin</code>, <code>normalMax</code>, <code>normalMin</code>, <code>chanceDeChuva</code> (%), <code>mm</code>. Hoje traz também <code>medidoAte</code>, a hora da última medição usada</td></tr>
 <tr><td><code>avisos[]</code></td><td><code>tipo</code>, <code>nivel</code> (1 a 4), <code>cor</code>, <code>titulo</code>, <code>de</code>, <code>ate</code>, <code>pico</code>, <code>texto</code>, <code>acerto</code></td></tr>
 </tbody>
 </table>
@@ -266,6 +272,8 @@ svg .s { fill: var(--suave); }
 <li>Previsões arquivadas e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api">Open-Meteo</a> (CC BY 4.0).</li>
 <li>Onda de calor: Huth, Kyselý e Pokorná (2000), usada também por Meehl e Tebaldi (2004). Resumo em <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5584545/table/T1">PMC5584545, tabela 1</a>.</li>
 <li>Critério do INMET: <a href="https://portal.inmet.gov.br/noticias/onda-de-calor-em-areas-do-centro-sul-do-pais-persiste-ate-sabado-8">cinco dias seguidos com 5 °C acima da média</a>.</li>
+<li>Viés e peso que esquecem aos poucos: <a href="https://nomads.ncep.noaa.gov/txt_descriptions/BLEND_txt.html">National Blend of Models</a>, da NOAA.</li>
+<li>Correção com as medições do dia: <a href="https://arxiv.org/abs/1910.05101">RAFT</a>, testada com previsões do Met Office.</li>
 </ul>
 </body>
 </html>

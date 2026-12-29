@@ -1,6 +1,9 @@
 // Chance de chuva: a porcentagem de dias em que choveu 1 mm ou mais quando os modelos previam algo parecido.
 // Regressão logística com a fração de modelos que prevê chuva e a quantidade média deles, uma para cada antecedência.
+// Nas duas contas pesa mais quem costuma acertar a chuva daqui.
 import { existe } from '../site/js/numeros.js';
+import { resolverSistema } from './algebra.mjs';
+import { chegadas, lembrar } from './memoria.mjs';
 
 /** Milímetros no dia a partir dos quais conta como dia de chuva. */
 export const CHOVE = 1;
@@ -23,6 +26,45 @@ const passou = (estacao, era, limite, limiteNoEra) =>
     if (existe(mm)) return mm >= limite ? 1 : 0;
     return existe(era?.[d]) ? +(era[d] >= limiteNoEra) : NaN;
   });
+
+const MIN_PESO = 10;
+const MIN_MODELOS = 3;
+/** Erro quadrático em log(1 + mm): na escala dos milímetros, um temporal errado pesaria mais que dezenas de dias. */
+const PISO_ERRO = 0.02;
+/** O erro ao cubo: na chuva os modelos são muito mais desiguais que na temperatura. */
+const EXPOENTE = 3;
+
+/**
+ * Quanto cada modelo errava a chuva do dia, em cada data do passado.
+ * @param previstas previstas[modelo][dia] em mm, numa antecedência
+ * @returns { modelo: lembrar() }
+ */
+export function errosNaChuva(previstas, estacao, era) {
+  const real = Array.from(estacao, (mm, d) => (existe(mm) ? mm : (era?.[d] ?? NaN)));
+  const chegam = chegadas(estacao, era, real.length);
+  const erro = (mm, d) => (Math.log1p(mm) - Math.log1p(real[d])) ** 2;
+  return Object.fromEntries(Object.entries(previstas).map(([m, serie]) => [m, lembrar(Array.from(serie, erro), chegam)]));
+}
+
+/**
+ * A chuva prevista para um dia, com o peso que cada modelo tinha no dia u.
+ * @param mm { modelo: milímetros }
+ * @returns {{chuva: number, mm: number, mediana: number}} fração que prevê chuva, média (em log) e mediana; NaN com poucos modelos
+ */
+export function ponderar(mm, erros, u) {
+  const votos = Object.entries(mm).flatMap(([m, x]) => {
+    const { media, dias } = erros[m] || {};
+    if (!existe(x) || !(dias?.[u] >= MIN_PESO)) return [];
+    return [[x, 1 / Math.max(media[u], PISO_ERRO) ** EXPOENTE]];
+  });
+  if (votos.length < MIN_MODELOS) return { chuva: NaN, mm: NaN, mediana: NaN };
+  votos.sort((a, b) => a[0] - b[0]);
+  const total = votos.reduce((s, [, peso]) => s + peso, 0);
+  const media = (f) => votos.reduce((s, [x, peso]) => s + peso * f(x), 0) / total;
+  let ate = 0;
+  const [mediana] = votos.find(([, peso]) => (ate += peso) >= total / 2);
+  return { chuva: media((x) => (x >= CHOVE ? 1 : 0)), mm: Math.expm1(media(Math.log1p)), mediana };
+}
 
 const linha = ({ chuva, mm }) => [1, chuva, Math.log1p(mm)];
 const sigmoide = (x) => 1 / (1 + Math.exp(-x));
@@ -54,25 +96,7 @@ export function calibrar(dias, real) {
         for (let j = 0; j < 3; j++) A[i][j] += x[i] * x[j] * p * (1 - p);
       }
     });
-    resolver(A, g).forEach((passo, i) => (b[i] += passo));
+    resolverSistema(A, g).forEach((passo, i) => (b[i] += passo));
   }
   return (dia) => (existe(dia.chuva) && existe(dia.mm) ? chance(linha(dia)) : null);
-}
-
-/** Eliminação de Gauss num sistema pequeno. A matriz é sempre positiva, então não precisa trocar linhas. */
-function resolver(A, g) {
-  const n = g.length;
-  for (let i = 0; i < n; i++)
-    for (let k = i + 1; k < n; k++) {
-      const f = A[k][i] / A[i][i];
-      for (let j = i; j < n; j++) A[k][j] -= f * A[i][j];
-      g[k] -= f * g[i];
-    }
-  const x = Array(n);
-  for (let i = n - 1; i >= 0; i--) {
-    let s = g[i];
-    for (let j = i + 1; j < n; j++) s -= A[i][j] * x[j];
-    x[i] = s / A[i][i];
-  }
-  return x;
 }

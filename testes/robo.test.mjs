@@ -47,7 +47,7 @@ test('a combinada não olha o futuro e dá mais peso a quem erra menos', () => {
       Object.fromEntries(nomes.map((m, k) => [m, Float32Array.from(real, (x, i) => x + 1 + ruido(i, k))])),
     ),
   });
-  const tempo = (i) => ({ chuva: (i % 5) / 5, sol: 200 + (i % 7) * 10, orvalho: 12 + (i % 11) });
+  const tempo = (i) => ({ chuva: (i % 5) / 5, sol: 200 + (i % 7) * 10, orvalho: 12 + (i % 11), vento: 5 + (i % 3) });
   const montar = (est) => {
     const f = F();
     const prox = [{ max: Object.fromEntries(nomes.map((m) => [m, 33])), min: {}, tempo: tempo(3) }];
@@ -89,7 +89,7 @@ test('modelo de rodada curta pesa pela antecedência mais próxima que ele tem',
       nomes.filter((m) => m !== 'curto' || l < 2).map((m) => [m, real.map((x, i) => x + (i % 2 ? 1 : -1) * erroDe(m, l))]),
     ),
   );
-  const tempo = { chuva: 0, sol: 200, orvalho: 12 };
+  const tempo = { chuva: 0, sol: 200, orvalho: 12, vento: 8 };
   const prox = Array.from({ length: 3 }, () => ({ max: Object.fromEntries(nomes.map((m) => [m, 30])), min: {}, tempo }));
   const { prox: saida } = combinar({
     d0: deIso('2024-01-01'),
@@ -104,7 +104,7 @@ test('modelo de rodada curta pesa pela antecedência mais próxima que ele tem',
   });
   const [, peso, , , emprestado] = saida[2].max.m.curto;
   assert.equal(emprestado, 1);
-  assert.ok(peso <= 2, `peso ${peso}% com 2 dias`);
+  assert.ok(peso <= 4, `peso ${peso}% com 2 dias`);
   assert.ok(saida[0].max.m.curto[1] > 50, 'no próprio dia ele manda');
 });
 

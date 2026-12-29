@@ -7,7 +7,7 @@ import { $, rolagemAcessivel } from './pagina.js';
 import { hoje, momento } from './tempo.js';
 import { atualizar, buscarAgora, esquecerBusca, iniciarValidacao, periodoAtual, redesenhar } from './validacao.js';
 
-/** O robô roda a cada 6 horas, às vezes com atraso do GitHub. */
+/** O robô é chamado de hora em hora, mas o GitHub atrasa ou pula várias vezes. */
 const ATRASADO = 9 * 36e5; // o site busca sozinho as previsões recentes
 const PARADO = 12 * 36e5; // aparece o aviso
 const CONFERIR_A_CADA = 10 * 6e4;

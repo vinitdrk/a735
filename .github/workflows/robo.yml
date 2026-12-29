@@ -1,8 +1,9 @@
 name: Atualizar site
 on:
   schedule:
-    # 2h23, 8h23, 14h23 e 20h23 de Brasília (o horário aqui é UTC)
-    - cron: '23 5,11,17,23 * * *'
+    # De hora em hora. O GitHub atrasa as execuções agendadas em horas e pula muitas: pedindo mais, o site não fica tanto tempo
+    # parado. O minuto 37 é depois de chegar a leitura da última hora.
+    - cron: '37 * * * *'
   push:
     branches: [main]
   workflow_dispatch:
@@ -34,8 +35,11 @@ jobs:
         run: npm test
       - name: Coletar previsões e montar o site
         run: node robo/robo.mjs
+      # o site muda a cada execução; o repositório, só a cada 5 horas, para não crescer à toa
       - name: Guardar os dados no repositório
         run: |
+          guardado=$(git show HEAD:dados/estado.json | jq '(.coletadoEm // 0) / 1000 | floor')
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ $(($(date +%s) - ${guardado:-0})) -lt 18000 ]; then exit 0; fi
           git config user.name 'robo-a735'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add dados

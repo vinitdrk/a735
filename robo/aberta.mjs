@@ -2,6 +2,7 @@
 // O Signal usa este arquivo. Mudar o nome ou o sentido de um campo exige outro número em "formato"; campo novo, não.
 import { arredondarChance, escreverAviso } from '../site/js/avisos.js';
 import { ESTACAO, VERSAO } from '../site/js/config.js';
+import { comMedicoes } from '../site/js/dodia.js';
 import { existe } from '../site/js/numeros.js';
 import { deIso, partes } from '../site/js/tempo.js';
 
@@ -14,20 +15,21 @@ const umaCasa = (x) => (existe(x) ? +x.toFixed(1) : null);
  */
 export function previsaoAberta(previsao, normal) {
   const normalDe = (dia) => normal?.[partes(deIso(dia)).mes] ?? null;
-  /** Faixa em que caem 8 de cada 10 dias. A de hoje usa a de 1 dia antes, como na página. */
-  const faixa = (v, p, k) => {
-    const e = previsao.erro?.[v]?.[Math.max(1, k)];
-    return e ? [umaCasa(p[v].v + e.lo), umaCasa(p[v].v + e.hi)] : null;
-  };
-  const dias = previsao.prox.flatMap((p, k) => {
+  const [hoje] = previsao.prox;
+  const medidas = comMedicoes(previsao.dodia, { max: hoje?.max?.v, min: hoje?.min?.v });
+  const prox = previsao.prox.map((p, k) => (k || !medidas ? p : { ...p, max: medidas.max ?? p.max, min: medidas.min ?? p.min }));
+  const dias = prox.flatMap((p, k) => {
     if (!p.max || !p.min) return [];
     const n = normalDe(p.dia);
     return {
       dia: p.dia,
-      max: p.max.v,
-      min: p.min.v,
-      faixaMax: faixa('max', p, k),
-      faixaMin: faixa('min', p, k),
+      max: umaCasa(p.max.v),
+      min: umaCasa(p.min.v),
+      // em que caem 8 de cada 10 dias
+      faixaMax: p.max.faixa?.map(umaCasa) ?? null,
+      faixaMin: p.min.faixa?.map(umaCasa) ?? null,
+      // até que hora de hoje as medições da estação já entraram na conta
+      ...(!k && (medidas?.max || medidas?.min) && { medidoAte: medidas.ate }),
       normalMax: umaCasa(n?.[0]),
       normalMin: umaCasa(n?.[1]),
       chanceDeChuva: arredondarChance(p.chuva?.[3]),
@@ -35,7 +37,7 @@ export function previsaoAberta(previsao, normal) {
     };
   });
   const avisos = (previsao.avisos || []).flatMap((a) => {
-    const [de, ate, pico] = [a.de, a.ate, a.pico].map((k) => previsao.prox[k]);
+    const [de, ate, pico] = [a.de, a.ate, a.pico].map((k) => prox[k]);
     if (!de || !ate || !pico?.max || !pico.min) return [];
     const texto = escreverAviso(a, { dia: +pico.dia.slice(8), max: pico.max.v, min: pico.min.v }, normalDe(pico.dia));
     if (!texto) return [];

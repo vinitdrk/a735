@@ -1,7 +1,7 @@
 // Busca direta, para quando a pessoa pede ou quando o robô se atrasa: previsões no Open-Meteo e leituras na rede da OMM.
 // Cobre só o que ainda pode ter mudado: previsões dos últimos 3 dias e dos próximos 7, e o que a estação mediu depois da
 // última coleta do robô. O resto do histórico já é definitivo nos arquivos dele.
-import { ANTECEDENCIAS, ESTACAO, MODELOS, SEM_RAJADA, VARIAVEIS, WN3 } from './config.js';
+import { AIFS_CONJUNTO, ANTECEDENCIAS, ESTACAO, MODELOS, SEM_RAJADA, VARIAVEIS, WN3 } from './config.js';
 import { oIndice, receberAoVivo, receberLeituras } from './dados.js';
 import { leiturasTransmitidas } from './estacao.js';
 import { existe } from './numeros.js';
@@ -31,11 +31,11 @@ async function pedir(rota, modelo, horarias) {
 }
 class Pausa extends Error {}
 
-/** Horas que a estação mediu depois da última coleta do robô. Devolve quantas vieram. */
-async function buscarLeituras() {
+/** Horas que a estação mediu depois da última coleta do robô. */
+export async function buscarLeituras() {
   const { leituras } = await leiturasTransmitidas((hora) => hora > oIndice().obsAte);
   receberLeituras(leituras);
-  return leituras.length;
+  return leituras;
 }
 
 /**
@@ -46,7 +46,7 @@ async function buscarLeituras() {
  */
 export async function buscarAoVivo(v, aoAvancar) {
   const { api } = VARIAVEIS[v];
-  const leituras = buscarLeituras().catch(() => 0);
+  const leituras = buscarLeituras().catch(() => []);
   const fila = MODELOS.filter((m) => !SEM_RAJADA(m.id, api));
   const total = fila.length;
   let feitos = 0;
@@ -67,14 +67,14 @@ export async function buscarAoVivo(v, aoAvancar) {
     }
   };
   await Promise.all(Array.from({ length: JUNTOS }, operario));
-  if (feitos && api !== 'wind_gusts_10m') await rodadaNovaDoWN3(api).catch(() => {});
-  return { feitos, medidas: await leituras, motivo };
+  if (feitos) await Promise.all([WN3, AIFS_CONJUNTO].map((id) => SEM_RAJADA(id, api) || rodadaNova(id, api).catch(() => {})));
+  return { feitos, medidas: (await leituras).length, motivo };
 }
 
-/** O servidor de conjuntos recebe o WeatherNext 3 cerca de um dia antes do outro. Vale para as horas que ainda vêm. */
-async function rodadaNovaDoWN3(api) {
-  const [H, G] = await Promise.all([pedir(CONJUNTOS, WN3, api), pedir(ANTIGAS, WN3, api)]);
+/** O servidor de conjuntos troca a rodada das médias de cenários um dia ou mais antes do outro. Vale para as horas que ainda vêm. */
+async function rodadaNova(id, api) {
+  const [H, G] = await Promise.all([pedir(CONJUNTOS, id, api), pedir(ANTIGAS, id, api)]);
   const agora = horaAgora();
   const juntas = H.time.map((t, i) => (t / 3600 >= agora && existe(H[api][i]) ? H[api][i] : (G[api]?.[i] ?? null)));
-  receberAoVivo(api, WN3, 0, H.time[0] / 3600, juntas);
+  receberAoVivo(api, id, 0, H.time[0] / 3600, juntas);
 }

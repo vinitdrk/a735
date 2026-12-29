@@ -216,7 +216,7 @@
     </section>
     <section class="bloco" aria-labelledby="pv-ct">
       <h2 id="pv-ct">Como é feita</h2>
-      <p class="suave">É a média dos modelos, sem o viés de cada um e com mais peso para quem errou menos. Depois ela desconta o que costuma errar em dias parecidos. A chance de chuva é a frequência com que choveu 1 mm ou mais quando a previsão era parecida.</p>
+      <p class="suave">É a média dos modelos, sem o viés de cada um e com mais peso para quem errou menos. Depois ela desconta o que costuma errar em dias parecidos. A de hoje também conta com o que a estação já mediu. A chance de chuva é a frequência com que choveu 1 mm ou mais quando a previsão era parecida.</p>
       <p class="suave">É automática: para tempo severo, consulte o INMET e a Defesa Civil. O método inteiro está na <a href="documentacao.pdf" target="_blank" rel="noopener">documentação (PDF)</a>.</p>
     </section>
   </div>
@@ -246,7 +246,7 @@
 
 <footer>
   <div class="largura">
-    <p>Medições: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">INMET, estação automática A735</a>, pela <a href="https://registry.opendata.aws/wis2-global-cache/" target="_blank" rel="noopener">rede WIS2 da OMM</a>. Previsões e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). <a href="documentacao.pdf" target="_blank" rel="noopener">Documentação (PDF)</a>. Versão 2.9<span id="rodape-gh" hidden>, com o <a href="https://github.com/" target="_blank" rel="noopener">código no GitHub</a></span>.</p>
+    <p>Medições: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">INMET, estação automática A735</a>, pela <a href="https://registry.opendata.aws/wis2-global-cache/" target="_blank" rel="noopener">rede WIS2 da OMM</a>. Previsões e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). <a href="documentacao.pdf" target="_blank" rel="noopener">Documentação (PDF)</a>. Versão 3.0<span id="rodape-gh" hidden>, com o <a href="https://github.com/" target="_blank" rel="noopener">código no GitHub</a></span>.</p>
   </div>
 </footer>
 
@@ -255,7 +255,7 @@
 
 <dialog id="importar" aria-labelledby="im-t" closedby="any">
   <div class="cabeca"><h2 id="im-t">Medições da A735</h2><button type="button" class="fechar" data-fecha aria-label="Fechar">×</button></div>
-  <p>Chegam sozinhas, quatro vezes por dia. Buscar agora traz as que saíram depois disso.</p>
+  <p>Chegam sozinhas, várias vezes por dia. Buscar agora traz as que saíram depois disso.</p>
   <details id="im-buraco">
     <summary>Tapar um buraco com um CSV</summary>
     <p>O arquivo oficial completa os buracos no começo do mês seguinte. Para não esperar:</p>

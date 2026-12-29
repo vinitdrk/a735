@@ -1,7 +1,7 @@
 // Previsões do Open-Meteo. Cada dia previsto fica em dados/dias/<data>.json:
 // { em: hora da última coleta completa, v: { variável: { modelo: { antecedência: [24 valores] } } } }
 import { mkdir, readdir, writeFile } from 'node:fs/promises';
-import { ANTECEDENCIAS, APIS, ESTACAO, INICIO_PREVISOES, MODELOS, SEM_RAJADA, WN3 } from '../site/js/config.js';
+import { AIFS_CONJUNTO, ANTECEDENCIAS, APIS, ESTACAO, INICIO_PREVISOES, MODELOS, SEM_RAJADA, WN3 } from '../site/js/config.js';
 import { existe } from '../site/js/numeros.js';
 import { deIso, diaDe, inicioDoDia, iso } from '../site/js/tempo.js';
 import { crivo } from './crivo.mjs';
@@ -233,6 +233,31 @@ export async function fotografarWN3(rota, hoje) {
     }
   }
   console.log(`WeatherNext 3: ${n} valores guardados para os próximos dias`);
+}
+
+/**
+ * O servidor de previsões antigas demora mais de um dia para trocar a rodada atual do AIFS conjunto, embora diga que já a tem
+ * (https://github.com/open-meteo/open-meteo/issues/2474). O de conjuntos está em dia: de hoje em diante vale ele.
+ */
+export async function atualizarAIFSconjunto(hoje) {
+  const H = await pedir(
+    `hourly=${APIS.join(',')}&models=${AIFS_CONJUNTO}&start_date=${iso(hoje)}&end_date=${iso(hoje + 8)}`,
+    `${CONJUNTOS}/v1/ensemble`,
+  );
+  let trocados = 0;
+  for (let i = 0; i < H.time.length; i++) {
+    const hora = H.time[i] / 3600;
+    const dia = diaDe(hora);
+    const D = await abrir(dia);
+    for (const api of APIS) {
+      const x = H[api]?.[i];
+      if (!existe(x)) continue;
+      trocados++;
+      if (dia > hoje + 1) guardarFutura(dia, hora, api, AIFS_CONJUNTO, x);
+      else guardar(D, dia, hora, api, AIFS_CONJUNTO, 0, x);
+    }
+  }
+  console.log(`AIFS conjunto: ${trocados} valores da rodada atual`);
 }
 
 /**

@@ -1,11 +1,13 @@
 // A previsão do site: prepara os dados para a combinação (combina.mjs), anota o que foi publicado e escreve o resultado.
 import { ANTECEDENCIAS, COL, INICIO_PREVISOES, MODELOS } from '../site/js/config.js';
+import { comMedicoes } from '../site/js/dodia.js';
 import { existe } from '../site/js/numeros.js';
 import { deIso, diaDe, horaLocal, iso, partes, primeiroDia } from '../site/js/tempo.js';
-import { avisos, mediana } from './avisos.mjs';
-import { CHOVE, calibrar, choveu, choveuForte } from './chuva.mjs';
+import { avisos } from './avisos.mjs';
+import { CHOVE, calibrar, choveu, choveuForte, errosNaChuva, ponderar } from './chuva.mjs';
 import { combinar } from './combina.mjs';
 import { RESUMOS, resumirDia } from './dia.mjs';
+import { receitaDoDia } from './dodia.mjs';
 import { RODADA_VELHA } from './previsoes.mjs';
 import { AGORA, AGORA_H, gravar, lerJson } from './util.mjs';
 
@@ -52,13 +54,27 @@ function seguidas(meses, antecedencia, nd) {
 const SEM_CONJUNTO = MODELOS.filter((m) => !m.conjunto).map((m) => m.id);
 /** Com 7 dias de antecedência só quatro modelos têm radiação, e às vezes um deles falha. */
 const MIN_MODELOS = 3;
-/** O tempo previsto para um dia, na média dos modelos: fração que prevê chuva, milímetros, radiação e ponto de orvalho. */
+/** Média dos modelos de cenário único, depois de passar cada valor por f; NaN com poucos deles. */
+function mediaDe(valorDe, f = (x) => x) {
+  const valores = SEM_CONJUNTO.map(valorDe).filter(existe);
+  return valores.length >= MIN_MODELOS ? valores.reduce((s, x) => s + f(x), 0) / valores.length : NaN;
+}
+
+/** Temperatura que os modelos previam no próprio dia para cada hora, de 0 a 24, até hoje: curvas[dia][hora]. */
+function curvasDoDia(meses, nd) {
+  const series = seguidas(meses.temperature_2m, 0, nd + 1);
+  return Array.from({ length: nd + 1 }, (_, d) => Array.from({ length: 25 }, (__, h) => mediaDe((m) => series[m]?.[d * 24 + h])));
+}
+
+/** O tempo previsto para um dia, na média dos modelos: fração que prevê chuva, radiação, ponto de orvalho e vento da madrugada. */
 function tempoPrevisto(valorDe) {
-  const media = (resumo, f = (x) => x) => {
-    const valores = SEM_CONJUNTO.map((m) => valorDe(resumo, m)).filter(existe);
-    return valores.length >= MIN_MODELOS ? valores.reduce((s, x) => s + f(x), 0) / valores.length : NaN;
+  const media = (resumo, f) => mediaDe((m) => valorDe(resumo, m), f);
+  return {
+    chuva: media('mm', (x) => (x >= CHOVE ? 1 : 0)),
+    sol: media('sol'),
+    orvalho: media('orvalho'),
+    vento: media('vento'),
   };
-  return { chuva: media('mm', (x) => (x >= CHOVE ? 1 : 0)), mm: media('mm'), sol: media('sol'), orvalho: media('orvalho') };
 }
 
 /** Máxima, mínima e menor umidade medidas. O INMET dá os extremos da hora que terminou: o dia vai da 1h à meia-noite. */
@@ -114,12 +130,17 @@ export function temporalMedido(lista, nd) {
   return dias.map(({ horas, houve }) => (horas >= 20 ? houve : null));
 }
 
-/** Quantos modelos preveem chuva, de quantos, a mediana deles e a chance de chover, em %. */
-function resumoDaChuva(mm, chance) {
+/** Quantos modelos preveem chuva, de quantos, os milímetros da mediana ponderada e a chance de chover, em %. */
+function resumoDaChuva(mm, { mediana }, chance) {
   const valores = SEM_CONJUNTO.map((m) => mm[m]).filter(existe);
   if (!valores.length) return null;
   const quantos = valores.filter((x) => x >= CHOVE).length;
-  return [quantos, valores.length, +mediana(valores).toFixed(1), existe(chance) ? Math.round(100 * chance) : null];
+  return [
+    quantos,
+    valores.length,
+    existe(mediana) ? +mediana.toFixed(1) : null,
+    existe(chance) ? Math.round(100 * chance) : null,
+  ];
 }
 
 /** Anota no livro o que está sendo publicado agora. A primeira previsão do dia fica mesmo se sair tarde. */
@@ -164,7 +185,13 @@ export async function previsaoPropria({ meses, lista, hoje, era5, prox, rodadas,
   const chuva = chuvaMedida(lista, nd);
   const real = choveu(chuva, era?.chuva);
   const medido = extremosMedidos(lista, nd);
-  const chances = proximos.map((p, k) => calibrar(tempo[k], real)(p.tempo));
+  // a chuva de cada dia do passado e a de agora, com o peso que cada modelo tinha quando ela foi prevista
+  const chuvas = proximos.map((p, k) => {
+    const erros = errosNaChuva(F.mm[k], chuva, era?.chuva);
+    const doDia = (d) => Object.fromEntries(Object.entries(F.mm[k]).map(([m, serie]) => [m, serie[d]]));
+    return { antes: Array.from({ length: nd }, (_, d) => ponderar(doDia(d), erros, d - k)), agora: ponderar(p.mm, erros, nd) };
+  });
+  const chances = chuvas.map(({ antes, agora }) => calibrar(antes, real)(agora));
   const R = combinar({
     d0: D0,
     nd,
@@ -182,6 +209,16 @@ export async function previsaoPropria({ meses, lista, hoje, era5, prox, rodadas,
     anotar(livro, paraAnotar, hoje);
     await gravar(LIVRO, `${JSON.stringify(livro, null, 1)}\n`);
   }
+  // hoje, com o que a estação já mediu. Fica fora do livro e do ranking, em que os modelos não têm essa vantagem
+  const dodia = receitaDoDia({
+    curvas: curvasDoDia(meses, nd),
+    lista,
+    d0: D0,
+    medido,
+    previsto: { max: R.serie.max[0], min: R.serie.min[0] },
+  });
+  const corrigida = comMedicoes(dodia, { max: R.prox[0]?.max?.v, min: R.prox[0]?.min?.v });
+
   // o que já foi publicado para hoje e adiante entra na série
   cadaAnotacao((v, l, d, x) => {
     const serie = R.serie[v][l];
@@ -203,9 +240,10 @@ export async function previsaoPropria({ meses, lista, hoje, era5, prox, rodadas,
     if (k < 0) return passado(nd, k);
     const modelos = Object.fromEntries(EM_CADA_MODELO.map((resumo) => [resumo, semConjunto((m) => prox[k]?.[resumo][m])]));
     const { max, min } = R.prox[k] || {};
-    // cada modelo sem o viés e com o mesmo ajuste da combinada
-    const maximas = Object.values(max?.m || {}).map(([x]) => x + (max.ajuste ?? 0));
-    return { max: max?.v, min: min?.v, maximas, ...modelos, normal: normalDe(nd + k) };
+    const [vMax, vMin] = [max, min].map((x, i) => (k ? x?.v : (corrigida?.[i ? 'min' : 'max']?.v ?? x?.v)));
+    // cada modelo sem o viés e com os mesmos ajustes da combinada
+    const maximas = Object.values(max?.m || {}).map(([x]) => x + (max.ajuste ?? 0) + vMax - max.v);
+    return { max: vMax, min: vMin, maximas, ...modelos, normal: normalDe(nd + k) };
   };
 
   const acontecido = {
@@ -224,11 +262,12 @@ export async function previsaoPropria({ meses, lista, hoje, era5, prox, rodadas,
     rodadas,
     velha: RODADA_VELHA,
     avisos: normal ? avisos({ dia: agora, passado, real: acontecido, nd }) : [],
+    dodia,
     prox: prox.map((p, k) => ({
       dia: iso(hoje + k),
       max: R.prox[k]?.max || null,
       min: R.prox[k]?.min || null,
-      chuva: resumoDaChuva(p.mm, chances[k]),
+      chuva: resumoDaChuva(p.mm, chuvas[k].agora, chances[k]),
       mm: umaCasa(p.mm),
     })),
   };
@@ -236,6 +275,7 @@ export async function previsaoPropria({ meses, lista, hoje, era5, prox, rodadas,
   const temNova = Boolean(atual.prox[1]?.max);
   if (temNova) await gravar(ULTIMA, `${JSON.stringify(atual)}\n`);
   const publicada = temNova ? atual : await lerJson(ULTIMA, atual);
+  if (publicada.hoje === iso(hoje) && publicada.dodia) publicada.dodia.horas = dodia.horas;
   const desde = Object.values(livro.max).flatMap(Object.keys).sort()[0] ?? null;
   return { previsao: { ...publicada, erro: R.erro, desde }, combinada: { d0: D0, serie: R.serie } };
 }

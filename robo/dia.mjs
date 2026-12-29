@@ -16,6 +16,7 @@ export const RESUMOS = {
   umidade: { api: 'relative_humidity_2m', comeca: 0, resumir: (h) => Math.min(...h) },
   rajada: { api: 'wind_gusts_10m', comeca: 0, resumir: (h) => Math.max(...h) },
   orvalho: { api: 'dew_point_2m', comeca: 0, resumir: media },
+  vento: { api: 'wind_speed_10m', comeca: 0, resumir: (h) => media(h.slice(0, 6)) }, // só a madrugada, que decide a mínima
 };
 
 /** @param horas as 24 horas do dia, já sem os buracos */

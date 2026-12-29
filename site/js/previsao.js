@@ -1,11 +1,13 @@
 // Aba Previsão: a máxima e a mínima dos próximos dias, combinando os modelos.
+import { buscarLeituras } from './aovivo.js';
 import { arredondarChance, escreverAviso } from './avisos.js';
 import { ANTECEDENCIAS, nomeDoModelo } from './config.js';
 import { carregarClimatologia, carregarPrevisao, oIndice } from './dados.js';
 import { ligarDica } from './dica.js';
+import { comMedicoes, leituraDoDia } from './dodia.js';
 import { comSinal, existe, extremos, numero, plural } from './numeros.js';
 import { $, baixar, cria, preencherTabela, responder } from './pagina.js';
-import { MESES, deIso, diaCurto, hoje, horaAgora, horaLocal, iso, momento, partes } from './tempo.js';
+import { MESES, deIso, diaCurto, diaDe, hoje, horaAgora, horaLocal, inicioDoDia, iso, momento, partes } from './tempo.js';
 
 let previsao = null;
 let normal = null; // por mês: [máxima, mínima]
@@ -19,19 +21,44 @@ export async function abrir() {
   previsao = p;
   normal = clima && (clima.completa || clima.medida).normal;
   desenhar();
+  await lerEstacao().catch(() => {}); // sem ela, vale o que o robô já tinha medido
 }
 
-/** Os dias que ainda interessam: a última coleta pode ser de ontem. k é a antecedência em relação a ela. */
-function diasAFrente() {
+/* ---------- hoje, com o que a estação já mediu ---------- */
+const LER_A_CADA = 10 * 6e4;
+let lidaEm = 0;
+let novas = []; // leituras que chegaram depois da última vez que o robô rodou: { dia, h, leitura }
+
+async function lerEstacao() {
+  if (!previsao.dodia || !navigator.onLine || Date.now() - lidaEm < LER_A_CADA) return;
+  lidaEm = Date.now();
+  novas = (await buscarLeituras()).flatMap(([hora, valores]) => {
+    const dia = diaDe(hora - 1);
+    const leitura = leituraDoDia(valores);
+    return leitura ? { dia, h: hora - inicioDoDia(dia), leitura } : [];
+  });
+  if (novas.length) desenhar();
+}
+
+/**
+ * Os dias que ainda interessam: a última coleta pode ser de ontem. k é a antecedência em relação a ela.
+ * O de hoje vem corrigido pelas medições até a hora p.ate. comNovas: usar também as que o robô ainda não tinha.
+ */
+function diasAFrente(comNovas = true) {
   const agora = hoje();
-  return previsao.prox.map((p, k) => ({ ...p, k, d: deIso(p.dia) })).filter((p) => p.d >= agora && p.max && p.min);
+  const dias = previsao.prox.map((p, k) => ({ ...p, k, d: deIso(p.dia) })).filter((p) => p.d >= agora && p.max && p.min);
+  const [p] = dias;
+  if (p?.k !== 0 || p.d !== agora || !previsao.dodia) return dias;
+  const horas = [...previsao.dodia.horas];
+  if (comNovas) for (const { dia, h, leitura } of novas) if (dia === agora) horas[h] = leitura;
+  const medidas = comMedicoes({ ...previsao.dodia, horas }, { max: p.max.v, min: p.min.v });
+  if (!medidas?.max && !medidas?.min) return dias;
+  const corrigido = (v) => ({ ...p[v], ...medidas[v], correcao: medidas[v] ? medidas[v].v - p[v].v : null });
+  return [{ ...p, ate: medidas.ate, max: corrigido('max'), min: corrigido('min') }, ...dias.slice(1)];
 }
 
-/** Faixa em que caem 8 de cada 10 dias. A de hoje usa a de 1 dia antes: a do próprio dia só vale para as últimas horas. */
-function margem(v, p) {
-  const e = previsao.erro[v][Math.max(1, p.k)];
-  return e ? [p[v].v + e.lo, p[v].v + e.hi] : null;
-}
+/** Faixa em que caem 8 de cada 10 dias. */
+const margem = (v, p) => p[v].faixa ?? null;
 const normalDe = (p) => normal?.[partes(p.d).mes];
 
 function nomeDoDia(d) {
@@ -77,13 +104,15 @@ function escreverManchete(dias) {
         ? `${p.chuva[0]} de ${p.chuva[1]} modelos ${plural(p.chuva[0], 'prevê', 'preveem')} chuva.`
         : 'Nenhum modelo prevê chuva.',
     );
-  frases.push(`Atualizada em ${momento(previsao.em)}.`);
+  const { ate } = dias[0];
+  frases.push(`Atualizada em ${momento(previsao.em)}${ate ? `, com o que a estação mediu até as ${ate}h` : ''}.`);
   $('pv-p').textContent = frases.join(' ');
 }
 
 /* ---------- avisos ---------- */
-/** Os avisos que ainda valem, em palavras. nomeDe: como chamar cada dia. */
-function avisosDos(dias, nomeDe) {
+/** Os avisos que ainda valem, em palavras e com os números de quando o robô os calculou. nomeDe: como chamar cada dia. */
+function avisosEmPalavras(nomeDe) {
+  const dias = diasAFrente(false);
   const doDia = (k) => dias.find((p) => p.k === k);
   return (previsao.avisos || []).flatMap((a) => {
     const [de, ate] = [doDia(Math.max(a.de, dias[0].k)), doDia(a.ate)];
@@ -97,7 +126,7 @@ function avisosDos(dias, nomeDe) {
 }
 
 function desenharAvisos(dias) {
-  const itens = avisosDos(dias, nomeDoDia).map((a) =>
+  const itens = avisosEmPalavras(nomeDoDia).map((a) =>
     cria(
       'li',
       { className: a.cor },
@@ -184,7 +213,8 @@ function desenharDias(dias) {
       marca('bola max', p.max.v),
     );
     const umaCasa = (v) => `${numero(v, 1)} °C`;
-    const faixa = (f) => (f ? [['faixa', `${numero(f[0], 1)} a ${umaCasa(f[1])}`]] : []);
+    const faixa = (f) => (f && f[1] - f[0] >= 0.1 ? [['faixa', `${numero(f[0], 1)} a ${umaCasa(f[1])}`]] : []);
+    const medida = ({ medido }) => (existe(medido) ? [[`medida até as ${p.ate}h`, umaCasa(medido)]] : []);
     ligarDica(trilho, {
       n: 1,
       teclado: false,
@@ -195,8 +225,10 @@ function desenharDias(dias) {
         linhas: [
           ['Máxima', umaCasa(p.max.v), 'var(--laranja)'],
           ...faixa(fMax),
+          ...medida(p.max),
           ['Mínima', umaCasa(p.min.v), 'var(--azul)'],
           ...faixa(fMin),
+          ...medida(p.min),
           ...(n ? [['Normal do mês', `${numero(n[1], 1)} e ${umaCasa(n[0])}`]] : []),
           ...(p.chuva ? [['Preveem chuva', `${p.chuva[0]} de ${p.chuva[1]} modelos`]] : []),
         ],
@@ -235,7 +267,7 @@ function desenharModelos(dias) {
 
   const novos = ids.filter((id) => dados(id)?.[EMPRESTADO]).map(nomeDoModelo);
   $('pv-mp').textContent =
-    'Em °C, já sem o viés. O peso segue o erro dos últimos 90 dias, com previsões feitas 1 dia antes.' +
+    'Em °C, já sem o viés. Peso e erro são de previsões feitas 1 dia antes, e os dias recentes contam mais.' +
     (novos.length ? ` (*) ${novos.join(' e ')}: erro do próprio dia, por falta de histórico.` : '');
 
   const velhas = ids.filter((id) => existe(rodadas[id]) && previsao.em / 36e5 - rodadas[id] > previsao.velha);
@@ -254,6 +286,7 @@ function desenharModelos(dias) {
 
   const erro = (id, qual) => (dados(id) ? numero(dados(id)[qual], 1) + (dados(id)[EMPRESTADO] ? '*' : '') : '–');
   const ajustes = dias.map((p) => p[v].ajuste);
+  const correcoes = dias.map((p) => p[v].correcao);
   preencherTabela(
     $('pv-mod'),
     [
@@ -270,13 +303,21 @@ function desenharModelos(dias) {
           'Combinada',
           ...dias.map((p) => ({ texto: numero(p[v].v, 1), classe: 'forte' })),
           '',
-          { texto: numero(previsao.erro[v][1]?.m90, 1), classe: 'forte' },
+          { texto: numero(previsao.erro[v][1]?.recente, 1), classe: 'forte' },
           '',
           '',
         ],
       },
       ...(ajustes.some(existe)
         ? [{ classe: 'referencia', celulas: ['Ajuste pelo tempo', ...ajustes.map((x) => comSinal(x, 1)), '', '', '', ''] }]
+        : []),
+      ...(correcoes.some(existe)
+        ? [
+            {
+              classe: 'referencia',
+              celulas: ['Medições de hoje', ...correcoes.map((x) => (existe(x) ? comSinal(x, 1) : '')), '', '', '', ''],
+            },
+          ]
         : []),
       ...ids.map((id) => ({
         celulas: [
@@ -330,7 +371,7 @@ $('pv-png').onclick = async () => {
   try {
     const { desenharImagem } = await import('./imagem.js');
     const nome = (d) => diaCurto(d).split('/')[0]; // a imagem pode ser vista outro dia: nada de "hoje"
-    const avisos = avisosDos(dias, nome);
+    const avisos = avisosEmPalavras(nome);
     const imagem = await desenharImagem({
       titulo: 'Previsão para José Bonifácio',
       subtitulo: `${diaCurto(dias[0].d)} a ${diaCurto(dias.at(-1).d)}, atualizada em ${momento(previsao.em)}`,

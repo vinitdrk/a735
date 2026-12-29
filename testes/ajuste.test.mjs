@@ -11,8 +11,15 @@ function acaso() {
   return semente / 2 ** 32;
 }
 const orvalhos = Array.from({ length: N }, () => 8 + 14 * acaso());
-const traco = (i, orvalho = orvalhos[i]) =>
-  descrever({ dia: 19000 + i, tempo: { chuva: 0.3, sol: 200, orvalho }, valor: 20, ontem: 20 });
+const dia = (i, orvalho, sol = 200) => ({
+  dia: 19000 + i,
+  tempo: { chuva: 0.3, sol, orvalho, vento: 8 },
+  valor: 20,
+  ontem: 20,
+  solOntem: 200,
+  ia: 0,
+});
+const traco = (i, orvalho = orvalhos[i]) => descrever(dia(i, orvalho));
 const tracos = Array.from({ length: N }, (_, i) => traco(i));
 const erroDe = (orvalho) => (orvalho - 15) / 6;
 const erros = orvalhos.map((orvalho) => erroDe(orvalho) + acaso() - 0.5);
@@ -37,7 +44,7 @@ test('o ajuste de uma data não usa nada medido dali em diante', () => {
 test('sem dias suficientes ou sem saber o tempo, não ajusta', () => {
   const corrigir = aprender(tracos, erros);
   assert.equal(corrigir(traco(300), MIN_DIAS - 1), null);
-  assert.equal(descrever({ dia: 1, tempo: { chuva: 0.3, sol: NaN, orvalho: 15 }, valor: 20, ontem: 20 }), null);
+  assert.equal(descrever(dia(1, 15, NaN)), null);
   const buracos = erros.map((e, i) => (i % 2 ? NaN : e));
   assert.ok(Number.isFinite(aprender(tracos, buracos)(traco(N, 15), N)), 'dias sem medição são pulados');
 });
