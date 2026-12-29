@@ -333,8 +333,8 @@ function desenharPostos() {
   const ultimo = (ate) => `${MESES[ate.slice(5) - 1].slice(0, 3)}/${ate.slice(0, 4)}`;
   preencherTabela(
     $('lg-pt'),
-    ['Pluviômetro', 'km', 'Desde', 'Até'],
-    longa.postos.map(([nome, km, de, ate]) => ({ celulas: [nome, numero(km, 0), String(de), ultimo(ate)] })),
+    ['Pluviômetro', 'Até', 'Desde', 'km'],
+    longa.postos.map(([nome, km, de, ate]) => ({ celulas: [nome, ultimo(ate), String(de), numero(km, 0)] })),
   );
 }
 
