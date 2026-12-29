@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { previsaoAberta } from '../robo/aberta.mjs';
+
+const v = (x) => ({ v: x });
+const dia = (n, max, min, chuva) => ({ dia: `2026-12-${n}`, max: max && v(max), min: min && v(min), chuva });
+const previsao = {
+  em: Date.UTC(2026, 11, 29, 12),
+  prox: [dia(29, 38.2, 24.1, [2, 12, 0.4, 23]), dia(30, 36.9, 23, [9, 12, 8.1, 88]), dia(31, null, 20, null)],
+  erro: { max: [null, { lo: -1.2, hi: 1.4 }], min: [] },
+  avisos: [
+    { tipo: 'calor', de: 0, ate: 1, pico: 0, valor: 38.2, nivel: 2, quantos: 10, total: 13, acerto: 70, comum: 3, seguidos: 2 },
+    { tipo: 'coisa-nova', de: 0, ate: 0, pico: 0, valor: 1, nivel: 1 },
+  ],
+};
+const normal = Array(12).fill([32.04, 21, 1, 1]);
+
+test('o arquivo para outros aplicativos leva datas, textos e níveis prontos', () => {
+  const { dias, avisos, atualizada, formato } = previsaoAberta(previsao, normal);
+  assert.equal(formato, 1);
+  assert.equal(atualizada, '2026-12-29T12:00:00.000Z');
+  assert.equal(dias.length, 2, 'dia sem máxima fica de fora');
+  assert.deepEqual(dias[0], {
+    dia: '2026-12-29',
+    max: 38.2,
+    min: 24.1,
+    faixaMax: [37, 39.6],
+    faixaMin: null,
+    normalMax: 32,
+    normalMin: 21,
+    chanceDeChuva: 25,
+    mm: 0.4,
+  });
+  assert.equal(avisos.length, 1, 'tipo sem texto não sai');
+  const { de, ate, nivel, cor, titulo, texto } = avisos[0];
+  assert.deepEqual([de, ate, nivel, cor, titulo], ['2026-12-29', '2026-12-30', 2, 'laranja', 'Calor fora do normal']);
+  assert.match(texto, /10 de 13 modelos/);
+});

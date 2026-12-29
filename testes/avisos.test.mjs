@@ -56,3 +56,39 @@ test('temporal pede chuva e rajada; rajada sozinha não basta', () => {
 
 test('falta de modelos não vira aviso nem erro', () =>
   assert.deepEqual(rodar({ 4: { max: null, min: null, mm: {}, umidade: {}, rajada: {} } }), []));
+
+test('nível: do amarelo ao roxo, pelo pior dia do aviso', () => {
+  const nivel = (tipo, dias, medidos) => so(rodar(dias, medidos), tipo)[0].nivel;
+  const calor = (max) => nivel('calor', { 1: { max: 37.2 }, 2: { max } });
+  assert.deepEqual([37.1, 38, 39.5, 40].map(calor), [1, 2, 3, 4]);
+  assert.deepEqual(
+    [5, 3, 2, 0].map((min) => nivel('geada', { 1: { min } })),
+    [1, 2, 3, 4],
+  );
+  assert.deepEqual(
+    [20, 15, 12, 9].map((x) => nivel('seco', { 1: { umidade: modelos([x, x, x, x]) } })),
+    [1, 2, 3, 4],
+  );
+  assert.equal(nivel('subida', { 4: { max: 32 }, 2: { max: 15 }, 3: { max: 32 } }), 2, 'mudança brusca não passa de laranja');
+});
+
+test('nível da chuva: conta os modelos que chegam ao limite da cor', () => {
+  const [a, b] = [
+    so(rodar({ 1: { mm: modelos([90, 35, 25, 0, 0, 0]) } }), 'chuva')[0],
+    so(rodar({ 1: { mm: modelos([90, 82, 0, 0, 0, 0]) } }), 'chuva')[0],
+  ];
+  assert.deepEqual([a.nivel, a.limite, a.quantos, a.total], [2, 30, 2, 6]);
+  assert.deepEqual([b.nivel, b.limite, b.quantos], [4, 80, 2]);
+});
+
+test('onda de calor é laranja mesmo quando cada dia seria amarelo', () => {
+  const dias = Object.fromEntries([0, 1, 2, 3, 4].map((k) => [k, { max: 37.3 }]));
+  assert.deepEqual([rodar(dias)[0].nivel, rodar({ 0: dias[0] })[0].nivel], [2, 1]);
+});
+
+test('o aviso mais grave vem primeiro', () => {
+  const lista = rodar({ 0: { max: 37.2 }, 5: { min: 1.5 } });
+  const niveis = lista.map((a) => a.nivel);
+  assert.equal(niveis[0], 4);
+  assert.deepEqual(niveis, [...niveis].sort((a, b) => b - a));
+});

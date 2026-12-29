@@ -1,4 +1,5 @@
 // A previsão dos próximos dias numa imagem PNG, para guardar ou mandar para alguém. Só é carregado quando alguém pede.
+import { NIVEIS } from './avisos.js';
 import { numero } from './numeros.js';
 
 const LARGURA = 1080;
@@ -19,7 +20,7 @@ function coresDaPagina() {
     amostra.style.color = `var(--${nome})`;
     return getComputedStyle(amostra).color;
   };
-  const nomes = ['fundo', 'painel', 'tinta', 'suave', 'linha', 'azul', 'laranja'];
+  const nomes = ['fundo', 'painel', 'tinta', 'suave', 'linha', 'azul', 'laranja', ...NIVEIS.map((n) => `aviso-${n}`)];
   const cores = Object.fromEntries(nomes.map((n) => [n, cor(n)]));
   amostra.remove();
   return cores;
@@ -108,7 +109,7 @@ export async function desenharImagem({ titulo, subtitulo, avisos, dias, escala: 
     g.roundRect(BORDA, y0, LARGURA - 2 * BORDA, q.alto, 20);
     g.fill();
     const [px, py] = [BORDA + AVISO.margem, y0 + AVISO.margem + 26];
-    g.fillStyle = cor[q.cor];
+    g.fillStyle = cor[`aviso-${q.cor}`];
     g.beginPath();
     g.arc(px + 10, py - 11, 10, 0, 2 * Math.PI);
     g.fill();

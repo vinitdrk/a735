@@ -202,11 +202,28 @@
       <p id="pv-ep" class="suave"></p>
       <div class="rola"><table id="pv-err"><thead></thead><tbody></tbody></table></div>
     </section>
+    <section class="bloco" aria-labelledby="pv-nt">
+      <h2 id="pv-nt">Os níveis de alerta</h2>
+      <p class="suave">Um aviso sai quando os modelos, juntos, chegam a um destes valores. A cor diz o quanto isso foge do comum em José Bonifácio, pelas medições desde 2007 e pelas previsões guardadas desde 2024. A maioria sai amarela, e o vermelho é raro. Ao roxo, só quatro dias teriam chegado nesses três anos. Onda de calor, com 5 dias seguidos, é pelo menos laranja. As cores do INMET têm outros limites e não têm o roxo.</p>
+      <div class="rola"><table id="pv-niv">
+        <thead><tr><th scope="col">Aviso</th><th scope="col" class="amarelo">Amarelo</th><th scope="col" class="laranja">Laranja</th><th scope="col" class="vermelho">Vermelho</th><th scope="col" class="roxo">Roxo</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Calor<small>máxima acima do normal do mês</small></th><td>5 °C</td><td>6 °C</td><td>7 °C</td><td>8 °C</td></tr>
+          <tr><th scope="row">Frio<small>mínima abaixo do normal do mês</small></th><td>5 °C</td><td>8 °C</td><td>10 °C</td><td>13 °C</td></tr>
+          <tr><th scope="row">Frio de dia<small>máxima abaixo do normal do mês</small></th><td>6 °C</td><td>9 °C</td><td>11 °C</td><td>14 °C</td></tr>
+          <tr><th scope="row">Geada<small>mínima na estação</small></th><td>5 °C</td><td>3 °C</td><td>2 °C</td><td>1 °C</td></tr>
+          <tr><th scope="row">Chuva forte<small>um terço dos modelos, no dia</small></th><td>20 mm</td><td>30 mm</td><td>50 mm</td><td>80 mm</td></tr>
+          <tr><th scope="row">Temporal<small>rajada em km/h, se também chover</small></th><td>40</td><td>50</td><td>60</td><td>75</td></tr>
+          <tr><th scope="row">Ar seco<small>menor umidade do dia</small></th><td>20%</td><td>15%</td><td>12%</td><td>9%</td></tr>
+          <tr><th scope="row">Queda ou subida<small>máxima em dois dias; a subida avisa com 5 °C</small></th><td>6 °C</td><td>10 °C</td><td>–</td><td>–</td></tr>
+        </tbody>
+      </table></div>
+      <p class="suave">A porcentagem de cada aviso vem da mesma regra aplicada às previsões guardadas desde 2024, com todas as cores juntas. Quando o pluviômetro da A735 não mede, a chuva forte é conferida com o ERA5. O temporal pede chuva em metade dos modelos, e é reconhecido depois pelos outros sensores: rajada de 50 km/h, ou queda de 4 °C numa hora com umidade de 80% e rajada de 30 km/h. Quando esse conjunto apareceu com o pluviômetro funcionando, choveu em 84% das vezes. Só conta o que atinge a estação: um temporal a poucos quilômetros fica como alarme falso. Não há aviso de granizo: os modelos daqui não o preveem, e a estação não o mede.</p>
+    </section>
     <section class="bloco" aria-labelledby="pv-ct">
       <h2 id="pv-ct">Como é feita</h2>
       <p class="suave">Primeiro, a média dos modelos. Cada um perde o erro médio dele nos 30 dias anteriores e pesa conforme o que errou nos 90 anteriores: quem erra o dobro conta dezesseis vezes menos.</p>
       <p class="suave">Depois, um ajuste pelo tempo previsto. Ele procura, entre os dias já medidos na A735, os que mais se parecem em chuva, sol, umidade, temperatura e época do ano, e desconta o que a média costuma errar neles. Em noites secas, por exemplo, a estação esfria mais do que os modelos preveem.</p>
-      <p class="suave">Os avisos saem quando os modelos, juntos, passam de um limite: máxima 5 °C acima do normal do mês; mínima 5 °C ou máxima 6 °C abaixo; máxima que cai 6 °C ou sobe 5 °C em dois dias; mínima de 5 °C, que já traz risco de geada; um terço dos modelos com 20 mm ou mais no dia; chuva na metade deles, com rajada de 40 km/h; umidade de 20%. A porcentagem de cada um vem da mesma regra aplicada às previsões guardadas desde 2024. Quando o pluviômetro da A735 não mede, a chuva forte é conferida com o ERA5. O temporal é reconhecido pelos outros sensores: rajada de 50 km/h, ou queda de 4 °C numa hora com umidade de 80% e rajada de 30 km/h. Quando esse conjunto apareceu com o pluviômetro funcionando, choveu em 84% das vezes. Só conta o que atinge a estação: um temporal a poucos quilômetros fica como alarme falso. Não há aviso de granizo: os modelos daqui não o preveem, e a estação não o mede.</p>
       <p class="suave">Os modelos acertam mais em alguns tipos de tempo que em outros, e erram quase o dobro na chegada de uma frente fria. Pesos diferentes para cada situação foram testados e não melhoraram a previsão, por isso ela usa um peso só.</p>
       <p class="suave">A chance de chuva é a de cair 1 mm ou mais em algum momento do dia. Ela olha quantos modelos preveem chuva e quanto, sem contar as médias de cenários, e responde em quantos por cento dos dias parecidos choveu de verdade. A referência é o pluviômetro da A735 e, onde ele falhou, o ERA5. Os milímetros são a mediana dos modelos. É uma previsão automática: para avisos de tempo severo, consulte o INMET e a Defesa Civil.</p>
     </section>
@@ -232,7 +249,7 @@
 
 <footer>
   <div class="largura">
-    <p>Medições: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">INMET, estação automática A735</a>, pela <a href="https://registry.opendata.aws/wis2-global-cache/" target="_blank" rel="noopener">rede WIS2 da OMM</a>. Previsões e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Versão 2.6<span id="rodape-gh" hidden>, com o <a href="https://github.com/" target="_blank" rel="noopener">código no GitHub</a></span>.</p>
+    <p>Medições: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">INMET, estação automática A735</a>, pela <a href="https://registry.opendata.aws/wis2-global-cache/" target="_blank" rel="noopener">rede WIS2 da OMM</a>. Previsões e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). Versão 2.7<span id="rodape-gh" hidden>, com o <a href="https://github.com/" target="_blank" rel="noopener">código no GitHub</a></span>.</p>
   </div>
 </footer>
 

@@ -6,7 +6,9 @@ import { ANTECEDENCIAS, APIS, FORMATO, INICIO_PREVISOES, MODELOS, N_COLUNAS, VER
 import { existe } from '../site/js/numeros.js';
 import { compactar, escalaDe } from '../site/js/pacote.js';
 import { deIso, diaDe, inicioDoDia, mesDe, mesesEntre, primeiroDia } from '../site/js/tempo.js';
+import { previsaoAberta } from './aberta.mjs';
 import { climatologia } from './clima.mjs';
+import { crivo } from './crivo.mjs';
 import { diasGuardados } from './previsoes.mjs';
 import { previsaoPropria } from './propria.mjs';
 import { AGORA, aviso, impressao, lerJson } from './util.mjs';
@@ -34,7 +36,9 @@ async function reunirMeses(futuras) {
     for (const [api, modelos] of Object.entries(v))
       for (const [modelo, antecedencias] of Object.entries(modelos)) {
         if (!NOSSOS.has(modelo)) continue; // os aposentados ficam guardados, mas fora do site
-        for (const [l, horas] of Object.entries(antecedencias)) {
+        for (const [l, cruas] of Object.entries(antecedencias)) {
+          const horas = crivo(api, cruas);
+          if (!horas) continue;
           const M = ((meses[api] ??= {})[mes] ??= { t0: inicioDoDia(dia1), d: {} });
           const serie = ((M.d[modelo] ??= {})[l] ??= []);
           horas.forEach((x, i) => {
@@ -189,6 +193,8 @@ export async function montar({ lista, hoje, eras, era5, normalEra, prox, rodadas
       normal: (clima.completa || clima.medida).normal,
     });
     arquivos.previsao = await publicar('previsao', previsao);
+    const aberta = previsaoAberta(previsao, (clima.completa || clima.medida).normal);
+    await writeFile(`${SAIDA}/previsao.json`, `${JSON.stringify(aberta, null, 1)}\n`);
     const compactas = Object.fromEntries(
       Object.entries(combinada.serie).map(([v, series]) => [v, series.map((s) => compactar(s, 10))]),
     );

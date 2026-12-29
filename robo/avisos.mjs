@@ -3,7 +3,7 @@
 import { ANTECEDENCIAS } from '../site/js/config.js';
 import { existe } from '../site/js/numeros.js';
 
-/** Dias seguidos de calor, 5 °C acima da média do mês, para o INMET chamar de onda de calor. */
+/** Dias seguidos de calor, 5 °C acima da média do mês, para o INMET chamar de onda de calor. Onda é laranja, no mínimo. */
 export const DIAS_DE_ONDA = 5;
 /** Com menos avisos no passado que isto, não dá para dizer com que frequência eles se confirmam. */
 const MIN_AVISOS = 10;
@@ -14,13 +14,19 @@ export const mediana = (lista) => {
   return a.length % 2 ? a[meio] : (a[meio - 1] + a[meio]) / 2;
 };
 
-/** Quando pelo menos esta fração dos modelos passa do limite, é aviso. */
+/** Quando pelo menos esta fração dos modelos passa do limite, é aviso. atinge: o valor a que essa fração chega. */
 const consenso = (valores, limite, fracao, minimo) => {
-  const v = Object.values(valores || {}).filter(existe);
+  const v = Object.values(valores || {})
+    .filter(existe)
+    .sort((a, b) => b - a);
   if (v.length < minimo) return null;
   const quantos = v.filter((x) => x >= limite).length;
-  return { sim: quantos / v.length >= fracao, quantos, total: v.length, valor: Math.max(...v), forca: quantos / v.length };
+  const atinge = v[Math.ceil(v.length * fracao) - 1];
+  return { sim: atinge >= limite, quantos, total: v.length, valor: v[0], forca: quantos / v.length, atinge };
 };
+
+/** 1 amarelo, 2 laranja, 3 vermelho, 4 roxo: quantos dos limites, do mais brando ao mais grave, o valor alcança. */
+const nivel = (valor, limites) => Math.max(1, limites.filter((limite) => valor >= limite).length);
 
 const mudou = (dia, k) => {
   const [a, b] = [dia(k)?.max, dia(k - 2)?.max];
@@ -31,7 +37,12 @@ const mudou = (dia, k) => {
  * preve(dia, k): o que os modelos indicam para o dia k da rodada; dia(k) dá o dia previsto ou, antes de hoje, o medido.
  *   Devolve null quando não dá para saber, ou { sim, forca, valor, quantos, total }.
  * houve(real, d): se aconteceu mesmo no dia d, ou null.
+ * nivel(p): a cor do aviso, de 1 a 4. Os limites vêm da raridade: das medições da A735 desde 2007 e das previsões guardadas desde
+ *   2024, em que só 4 dias chegariam ao roxo. Na chuva e na rajada são menores que os do INMET, porque os modelos achatam os picos.
  */
+/** Milímetros num dia a que um terço dos modelos precisa chegar, em cada nível. */
+const CHUVA = [20, 30, 50, 80];
+
 export const REGRAS = {
   calor: {
     preve(dia, k) {
@@ -40,6 +51,7 @@ export const REGRAS = {
       return { sim: max >= normal[0] + 5, valor: max, forca: max - normal[0] };
     },
     houve: ({ max, normal }, d) => (existe(max[d]) ? max[d] >= normal(d)[0] + 5 : null),
+    nivel: ({ forca }) => nivel(forca, [5, 6, 7, 8]),
   },
   frio: {
     preve(dia, k) {
@@ -50,6 +62,8 @@ export const REGRAS = {
     },
     houve: ({ max, min, normal }, d) =>
       existe(max[d]) && existe(min[d]) ? min[d] <= normal(d)[1] - 5 || max[d] <= normal(d)[0] - 6 : null,
+    // graus além do limite do aviso
+    nivel: ({ forca }) => nivel(forca, [0, 3, 5, 8]),
   },
   // Na relva faz em média 4 °C menos que no abrigo (ESALQ): com 4 °C na estação já pode gelar. Nas noites de geada a previsão
   // sai 1 a 2 °C quente demais, por isso avisa a partir de 5 °C.
@@ -59,6 +73,7 @@ export const REGRAS = {
       return existe(min) ? { sim: min <= 5, valor: min, forca: -min } : null;
     },
     houve: ({ min }, d) => (existe(min[d]) ? min[d] <= 4 : null),
+    nivel: ({ valor }) => nivel(-valor, [-5, -3, -2, -1]),
   },
   queda: {
     preve(dia, k) {
@@ -66,6 +81,8 @@ export const REGRAS = {
       return x === null ? null : { sim: x <= -6, valor: x, forca: -x };
     },
     houve: ({ max }, d) => (existe(max[d]) && existe(max[d - 2]) ? max[d] - max[d - 2] <= -6 : null),
+    // mudar de temperatura não é perigo por si: quando é, sai também o aviso de frio, de geada ou de calor
+    nivel: ({ forca }) => nivel(forca, [6, 10]),
   },
   subida: {
     preve(dia, k) {
@@ -73,15 +90,15 @@ export const REGRAS = {
       return x === null ? null : { sim: x >= 5, valor: x, forca: x };
     },
     houve: ({ max }, d) => (existe(max[d]) && existe(max[d - 2]) ? max[d] - max[d - 2] >= 5 : null),
+    nivel: ({ forca }) => nivel(forca, [5, 10]),
   },
   chuva: {
-    limite: 20,
-    preve: (dia, k) => consenso(dia(k)?.mm, 20, 1 / 3, 4),
+    preve: (dia, k) => consenso(dia(k)?.mm, CHUVA[0], 1 / 3, 4),
     houve: ({ forte }, d) => forte[d] ?? null,
+    nivel: ({ atinge }) => nivel(atinge, CHUVA),
   },
   // O CAPE não entra: ficou alto em um terço dos dias, e juntá-lo à chuva e à rajada não fez acertar mais.
   temporal: {
-    limite: 40,
     preve(dia, k) {
       const rajada = Object.values(dia(k)?.rajada || {}).filter(existe);
       const chove = consenso(dia(k)?.mm, 1, 0.5, 4);
@@ -91,6 +108,7 @@ export const REGRAS = {
       return { sim: chove.sim && valor >= 40, valor, forca: valor, quantos, total: rajada.length };
     },
     houve: ({ temporal }, d) => temporal[d] ?? null,
+    nivel: ({ valor }) => nivel(valor, [40, 50, 60, 75]),
   },
   seco: {
     preve(dia, k) {
@@ -100,6 +118,7 @@ export const REGRAS = {
       return { sim: valor <= 20, valor, forca: -valor };
     },
     houve: ({ umidade }, d) => (existe(umidade[d]) ? umidade[d] <= 20 : null),
+    nivel: ({ valor }) => nivel(-valor, [-20, -15, -12, -9]),
   },
 };
 
@@ -135,7 +154,7 @@ function confirmados(placar, k) {
  * @param dia dia(k) da rodada atual
  * @param passado passado(u, k): o dia u + k como a rodada do dia u previa; com k negativo, o medido
  * @param real { max, min, umidade, forte, temporal, normal(d) } medidos, por dia
- * @returns [{ tipo, de, ate, pico, valor, quantos?, total?, limite?, acerto, comum, seguidos? }], com os dias contados a partir
+ * @returns [{ tipo, de, ate, pico, valor, nivel, quantos?, total?, limite?, acerto, comum, seguidos? }], com os dias contados a partir
  *   de hoje. acerto: % dos avisos assim que se confirmaram; comum: % de todos os dias em que isso acontece
  */
 export function avisos({ dia, passado, real, nd }) {
@@ -145,29 +164,35 @@ export function avisos({ dia, passado, real, nd }) {
     for (const k of ANTECEDENCIAS) {
       const p = regra.preve(dia, k);
       if (!p?.sim) continue;
+      p.nivel = regra.nivel(p);
       const ultimo = grupos.at(-1);
       if (ultimo?.ate === k - 1) {
         ultimo.ate = k;
-        if (p.forca > ultimo.p.forca) Object.assign(ultimo, { p, pico: k });
+        if ((p.nivel - ultimo.p.nivel || p.forca - ultimo.p.forca) > 0) Object.assign(ultimo, { p, pico: k });
       } else grupos.push({ de: k, ate: k, pico: k, p });
     }
     if (!grupos.length) continue;
     const placar = conferir(regra, passado, real, nd);
     const comum = frequencia(regra, real, nd);
     for (const { de, ate, pico, p } of grupos) {
-      const aviso = { tipo, de, ate, pico, valor: +p.valor.toFixed(1), acerto: confirmados(placar, pico), comum };
-      if (p.total) Object.assign(aviso, { quantos: p.quantos, total: p.total, limite: regra.limite });
+      const aviso = { tipo, de, ate, pico, valor: +p.valor.toFixed(1), nivel: p.nivel, acerto: confirmados(placar, pico), comum };
+      if (p.total) Object.assign(aviso, { quantos: p.quantos, total: p.total });
+      if (tipo === 'chuva') {
+        aviso.limite = CHUVA[p.nivel - 1];
+        aviso.quantos = Object.values(dia(pico).mm).filter((x) => x >= aviso.limite).length;
+      }
       if (tipo === 'calor') {
         const { maximas = [], normal } = dia(pico);
         Object.assign(aviso, { quantos: maximas.filter((x) => x >= normal[0] + 5).length, total: maximas.length });
         aviso.seguidos = diasSeguidos(real, nd, de) + ate - de + 1;
+        if (aviso.seguidos >= DIAS_DE_ONDA) aviso.nivel = Math.max(2, aviso.nivel);
       }
       saida.push(aviso);
     }
   }
   // a volta do calor já está dita no aviso de calor
   const temCalor = (k) => saida.some((a) => a.tipo === 'calor' && k >= a.de && k <= a.ate);
-  return saida.filter((a) => a.tipo !== 'subida' || !temCalor(a.pico)).sort((a, b) => a.de - b.de);
+  return saida.filter((a) => a.tipo !== 'subida' || !temCalor(a.pico)).sort((a, b) => b.nivel - a.nivel || a.de - b.de);
 }
 
 /** Em quantos por cento dos dias isso acontece, com ou sem aviso. */

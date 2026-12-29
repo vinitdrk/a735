@@ -4,6 +4,7 @@ import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { ANTECEDENCIAS, APIS, ESTACAO, INICIO_PREVISOES, MODELOS, SEM_RAJADA, WN3 } from '../site/js/config.js';
 import { existe } from '../site/js/numeros.js';
 import { deIso, diaDe, inicioDoDia, iso } from '../site/js/tempo.js';
+import { crivo } from './crivo.mjs';
 import { RESUMOS, resumirDia } from './dia.mjs';
 import { AGORA_H, aviso, buscarJson, espera, gravar, lerJson, semTempo } from './util.mjs';
 
@@ -241,7 +242,7 @@ export async function fotografarWN3(rota, hoje) {
 export async function proximosDias(hoje, { horas }, responderam) {
   const dias = Array.from({ length: 8 }, () => Object.fromEntries(Object.keys(RESUMOS).map((nome) => [nome, {}])));
   const serieDe = async (dia, api, modelo) =>
-    futuras.get(dia)?.[api]?.[modelo]?.[0] ?? (await abrir(dia)).v[api]?.[modelo]?.[0] ?? [];
+    crivo(api, futuras.get(dia)?.[api]?.[modelo]?.[0] ?? (await abrir(dia)).v[api]?.[modelo]?.[0] ?? []) || [];
   for (const { id } of MODELOS) {
     if (!responderam.has(id)) continue;
     if (existe(horas[id]) && AGORA_H - horas[id] > RODADA_VELHA) {
