@@ -99,13 +99,15 @@ export function resumir(livro, { hoje, d0, real }) {
       const chave = familia(alerta.tipo);
       let e = abertos.get(chave);
       if (e?.dias.at(-1).dia !== dia - 1) {
-        e = { tipo: alerta.tipo, nivel: 0, dias: [], fim: dia, duracao: 0, refeito: Boolean(r) };
+        e = { tipo: alerta.tipo, nivel: 0, publicado: false, dias: [], fim: dia, duracao: 0, refeito: Boolean(r) };
         abertos.set(chave, e);
         todos.push(e);
       }
       if (alerta.tipo === 'acumulado') e.tipo = 'acumulado';
       e.dias.push({ dia, depois: alerta.depois });
-      e.nivel = Math.max(e.nivel, alerta.nivel);
+      // a cor é a mais grave que o site mostrou; a dos dias refeitos só vale quando não há nenhum publicado
+      if (!r && !e.publicado) Object.assign(e, { nivel: 0, publicado: true });
+      if (!r || !e.publicado) e.nivel = Math.max(e.nivel, alerta.nivel);
       e.fim = Math.max(e.fim, dia + alerta.ate);
       e.duracao = Math.max(e.duracao, alerta.dias || 0);
     }

@@ -49,6 +49,17 @@ test('junta os dias seguidos de um alerta e diz com quanta antecedência ele sai
   assert.deepEqual([novo.certos, novo.conferidos, novo.antes, novo.refeito], [0, 1, 0, undefined]);
 });
 
+test('a cor é a que o site publicou, não a dos dias refeitos', () => {
+  const calor = (nivel) => [{ tipo: 'calor', nivel, de: 0, ate: 3 }];
+  const nivelDe = (...dias) => {
+    const livro = new Map(dias.map((x, i) => [dia('02-10') + i, x]));
+    return resumir(livro, { hoje: HOJE, d0: D0, real: real() })[0].nivel;
+  };
+  assert.equal(nivelDe({ r: 1, a: calor(2) }, { r: 1, a: calor(4) }, { a: calor(3) }, { a: calor(2) }), 3);
+  assert.equal(nivelDe({ a: calor(3) }, { r: 1, a: calor(4) }), 3);
+  assert.equal(nivelDe({ r: 1, a: calor(2) }, { r: 1, a: calor(4) }), 4, 'sem nenhum publicado, vale o refeito');
+});
+
 test('chuva de um dia e acumulada são o mesmo alerta, conferido pela soma do período', () => {
   const r = real();
   for (const d of ['02-10', '02-11', '02-12']) r.mm[dia(d) - D0] = 20;
