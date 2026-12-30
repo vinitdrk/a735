@@ -124,7 +124,10 @@ function avisosEmPalavras(nomeDe) {
     const aviso = escreverAviso(a, { dia: partes(p.d).dia, max: p.max.v, min: p.min.v }, normalDe(p));
     if (!aviso) return [];
     const ligacao = ate.d - de.d === 1 ? 'e' : 'a';
-    const quando = de === ate ? nomeDe(de.d) : `${nomeDe(de.d)} ${ligacao} ${nomeDe(ate.d).toLowerCase()}`;
+    // onda que já vinha de antes: o começo de verdade, para não parecer que ela nasceu hoje
+    const comeco = a.jaFaz > 0 && !a.de ? dias[0].d - dias[0].k - a.jaFaz : null;
+    const periodo = de === ate ? nomeDe(de.d) : `${nomeDe(de.d)} ${ligacao} ${nomeDe(ate.d).toLowerCase()}`;
+    const quando = comeco === null ? periodo : `desde ${nomeDe(comeco)}, até ${nomeDe(ate.d).toLowerCase()}`;
     return { ...aviso, quando: `${aviso.nome} · ${quando}`, falta: Math.max(0, de.d - hoje()), dias: [de.d, ate.d] };
   });
 }

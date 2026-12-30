@@ -22,8 +22,9 @@ const DESFECHO = {
   seco: ({ medido }) => `Menor umidade: ${numero(medido, 0)}%.`,
 };
 
-function veredito({ certos, conferidos }) {
+function veredito({ certos, conferidos, continua }) {
   if (!conferidos) return 'Sem medição para conferir';
+  if (continua) return `Confirmado em ${certos} de ${conferidos} ${plural(conferidos, 'dia', 'dias')} até agora`;
   if (!certos) return 'Não se confirmou';
   if (certos === conferidos) return 'Confirmado';
   return `Confirmado em ${certos} de ${conferidos} dias`;
@@ -33,13 +34,17 @@ const confirmou = ({ certos, conferidos }) => certos >= conferidos / 2;
 
 function item(e) {
   const [de, ate] = [deIso(e.de), deIso(e.ate)];
-  const quando = de === ate ? diaCurto(de) : `${diaCurto(de)} ${ate - de === 1 ? 'e' : 'a'} ${diaCurto(ate)}`;
+  const quando = e.continua
+    ? `desde ${diaCurto(de)}, ainda em vigor`
+    : de === ate
+      ? diaCurto(de)
+      : `${diaCurto(de)} ${ate - de === 1 ? 'e' : 'a'} ${diaCurto(ate)}`;
   const antes = e.antes ? `Saiu ${e.antes} ${plural(e.antes, 'dia', 'dias')} antes` : 'Saiu só no dia';
   return cria(
     'li',
     { className: NIVEIS[e.nivel - 1] },
     cria('strong', {}, tituloDe(e)),
-    cria('span', { className: 'quando' }, `${NOMES[e.nivel - 1]} · ${quando}${e.continua ? ', e continua' : ''}`),
+    cria('span', { className: 'quando' }, `${NOMES[e.nivel - 1]} · ${quando}`),
     cria('p', {}, `${veredito(e)}. ${existe(e.medido) ? DESFECHO[e.tipo](e) : ''}`.trim()),
     cria('p', { className: 'suave' }, `${antes}.`),
   );
