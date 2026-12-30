@@ -15,7 +15,7 @@ const TITULO = {
   subida: () => 'Subida de temperatura',
   chuva: () => 'Chuva forte',
   acumulado: () => 'Chuva acumulada',
-  temporal: () => 'Temporal possível',
+  temporal: () => 'Possibilidade de temporal',
   seco: ({ nivel }) => (nivel >= 3 ? 'Ar muito seco' : 'Ar seco'),
 };
 /** null para um tipo de alerta que esta versão não conhece */
