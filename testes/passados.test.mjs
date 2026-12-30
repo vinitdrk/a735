@@ -88,7 +88,7 @@ test('notifica alerta novo ou que subiu de nível, uma vez só', () => {
   assert.equal(um.novos.length, 1);
   const igual = novidades([alerta('calor', 2, '02-10', '02-13'), alerta('calor', 1, '02-14', '02-15')], um.avisados, T + 1);
   assert.equal(igual.novos.length, 0, 'a onda esticou e ganhou os dias do fim: é o mesmo alerta');
-  assert.deepEqual(igual.avisados.calor, { ate: '2026-02-15', nivel: 2 });
+  assert.deepEqual(igual.avisados.calor, { ate: '2026-02-15', nivel: 2, lembrar: false });
   assert.equal(novidades([alerta('calor', 3, '02-11', '02-12')], igual.avisados, T).novos.length, 1);
 });
 
@@ -132,4 +132,38 @@ test('o sw.js usa a mesma regra, a partir do nível que a pessoa escolheu', () =
   );
   assert.equal(cena.self.novidades(lista, estado).length, 0);
   assert.equal(cena.self.novidades([alerta('calor', 3, '02-11', '02-12')], estado).length, 1);
+});
+
+test('na véspera vem um lembrete, uma vez só, no robô e no navegador', () => {
+  let [dia, hora] = [T, 12];
+  const relogio = class extends Date {
+    static now = () => (dia * 24 + 3 + hora) * 36e5;
+  };
+  const cena = { self: { addEventListener() {} }, caches: {}, location: {}, Date: relogio };
+  vm.runInNewContext(`${readFileSync('site/sw.js', 'utf8')}\nself.novidades = novidades;`, cena);
+  const estado = { nivel: 1, vistos: {} };
+  let avisados = {};
+  /** 'novo' ou 'lembrete' de cada alerta notificado; os dois caminhos têm de concordar. */
+  const passar = (d, h, ...lista) => {
+    [dia, hora] = [T + d, h];
+    const robo = novidades(lista, avisados, dia, hora);
+    avisados = robo.avisados;
+    const tipos = (novos) => Array.from(novos, (a) => (a.lembrete ? 'lembrete' : 'novo'));
+    assert.deepEqual(tipos(cena.self.novidades(lista, estado)), tipos(robo.novos));
+    return tipos(robo.novos);
+  };
+  const chuva = alerta('temporal', 1, '02-13', '02-14');
+  assert.deepEqual(passar(0, 12, chuva), ['novo']);
+  assert.deepEqual(passar(1, 12, chuva), []);
+  assert.deepEqual(passar(2, 2, chuva), [], 'de madrugada não');
+  assert.deepEqual(passar(2, 8, chuva), ['lembrete']);
+  assert.deepEqual(passar(2, 18, chuva), []);
+  assert.deepEqual(passar(3, 8, chuva), []);
+  // avisado já na véspera: o próprio aviso basta. E a onda em vigor não lembra da fase seguinte dela
+  assert.deepEqual(passar(5, 8, alerta('calor', 2, '02-16', '02-17')), ['novo']);
+  assert.deepEqual(passar(6, 8, alerta('calor', 2, '02-16', '02-17'), alerta('calor', 1, '02-18', '02-19')), []);
+  assert.deepEqual(passar(7, 8, alerta('calor', 2, '02-17', '02-17'), alerta('calor', 1, '02-18', '02-19')), []);
+  const texto = mensagem({ ...alerta('temporal', 1, '02-11', '02-11'), lembrete: true }, 1, T);
+  assert.equal(texto.title, 'Começa amanhã: x (Alerta)');
+  assert.doesNotMatch(texto.message, /em vigor/);
 });

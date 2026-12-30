@@ -5,7 +5,7 @@
 // site: ele muda a cada rodada, e o repositório, só de vez em quando.
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { deIso, hoje } from '../site/js/tempo.js';
+import { deIso, hoje, horaAgora, horaLocal } from '../site/js/tempo.js';
 import { ENDERECO } from './aberta.mjs';
 import { aviso, lerJson } from './util.mjs';
 
@@ -16,17 +16,20 @@ const CANAL = process.env.NTFY_CANAL || 'a735-jose-bonifacio';
 const SITE = process.env.SITE || ENDERECO;
 /** Alerta mais distante que isso ainda pode mudar bastante. O sw.js usa o mesmo número. */
 export const ATE_DIAS_ANTES = 3;
+/** O lembrete da véspera espera amanhecer. O sw.js usa a mesma hora. */
+const LEMBRETE_DESDE = 6;
 
 /** A chuva de um dia pode virar chuva acumulada na rodada seguinte: é o mesmo alerta. */
 const familia = (tipo) => (tipo === 'acumulado' ? 'chuva' : tipo);
 
 /**
- * Os alertas que ainda não foram avisados: de outro período, ou que subiram de nível.
+ * Os alertas que ainda não foram avisados: de outro período, ou que subiram de nível. O que foi avisado com 2 dias ou mais volta uma
+ * vez, na véspera, como lembrete.
  * @param alertas os do previsao.json
- * @param avisados { tipo: { ate, nivel } }
+ * @param avisados { tipo: { ate, nivel, lembrar } }; lembrar: ainda falta o lembrete
  * @returns {{ novos: object[], avisados: object }}
  */
-export function novidades(alertas, avisados, dia) {
+export function novidades(alertas, avisados, dia, hora = 12) {
   const novos = [];
   // um alerta vencido há mais de um dia não segura o próximo
   const depois = Object.fromEntries(Object.entries(avisados).filter(([, x]) => deIso(x.ate) >= dia - 1));
@@ -34,10 +37,15 @@ export function novidades(alertas, avisados, dia) {
     if (deIso(a.de) > dia + ATE_DIAS_ANTES) continue;
     const antes = depois[familia(a.tipo)];
     const mesmo = antes && deIso(a.de) <= deIso(antes.ate) + 1;
-    if (!mesmo || a.nivel > antes.nivel) novos.push(a);
+    const novo = !mesmo || a.nivel > antes.nivel;
+    const falta = deIso(a.de) - dia;
+    const lembrete = !novo && antes.lembrar && falta >= 0 && falta <= 1 && hora >= LEMBRETE_DESDE;
+    if (novo) novos.push(a);
+    else if (lembrete) novos.push({ ...a, lembrete });
     depois[familia(a.tipo)] = {
       ate: mesmo && antes.ate > a.ate ? antes.ate : a.ate,
       nivel: mesmo ? Math.max(antes.nivel, a.nivel) : a.nivel,
+      lembrar: mesmo ? Boolean(antes.lembrar) && !lembrete && falta >= 0 && !(novo && falta <= 1) : falta >= 2,
     };
   }
   return { novos, avisados: depois };
@@ -50,7 +58,7 @@ async function separar() {
     .catch(() => null);
   const antes = doSite ?? (await lerJson(COPIA, null));
   // na primeira vez não há com o que comparar: os de agora contam como já avisados
-  const { novos, avisados } = novidades(alertas, antes ?? {}, hoje());
+  const { novos, avisados } = novidades(alertas, antes ?? {}, hoje(), horaLocal(horaAgora()));
   const texto = `${JSON.stringify(avisados)}\n`;
   await writeFile('_site/notificados.json', texto);
   await writeFile(COPIA, texto);
@@ -66,10 +74,11 @@ const curta = (d) => `${+d.slice(8)}/${+d.slice(5, 7)}`;
 export function mensagem(a, canal, dia) {
   const falta = deIso(a.de) - dia;
   const quando = a.de === a.ate ? curta(a.de) : `${curta(a.de)} a ${curta(a.ate)}`;
-  const espera = falta > 0 ? ` Ainda não está em vigor: começa ${falta === 1 ? 'amanhã' : `em ${falta} dias`}.` : '';
+  const espera =
+    falta > 0 && !a.lembrete ? ` Ainda não está em vigor: começa ${falta === 1 ? 'amanhã' : `em ${falta} dias`}.` : '';
   return {
     topic: `${CANAL}-${canal}`,
-    title: `${a.nome}: ${a.titulo}`,
+    title: a.lembrete ? `Começa ${falta ? 'amanhã' : 'hoje'}: ${a.titulo} (${a.nome})` : `${a.nome}: ${a.titulo}`,
     message: `José Bonifácio, ${quando}.${espera} ${a.texto} Automático, não oficial.`,
     click: `${ENDERECO}#previsao`,
     priority: a.nivel + 1, // do 2, discreto, ao 5, urgente

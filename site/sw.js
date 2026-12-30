@@ -41,12 +41,14 @@ async function daRede(ev) {
 }
 
 /* ---------- notificações de alerta ---------- */
-/** Os mesmos de js/notificacoes.js. Estado: { nivel, vistos: { tipo: { ate, nivel } } } */
+/** Os mesmos de js/notificacoes.js. Estado: { nivel, vistos: { tipo: { ate, nivel, lembrar } } } */
 const NOTIFICACOES = 'a735-notificacoes';
 const ESTADO = 'estado.json';
 const TAREFA = 'alertas';
 /** Alerta mais distante que isso ainda pode mudar bastante. O robô usa o mesmo número. */
 const ATE_DIAS_ANTES = 3;
+/** O lembrete da véspera espera amanhecer. O robô usa a mesma hora. */
+const LEMBRETE_DESDE = 6;
 
 const lerEstado = async () => (await (await caches.open(NOTIFICACOES)).match(ESTADO))?.json() ?? null;
 const gravarEstado = async (x) => (await caches.open(NOTIFICACOES)).put(ESTADO, new Response(JSON.stringify(x)));
@@ -66,21 +68,30 @@ async function alertasDeAgora() {
   return (await r.json()).avisos;
 }
 const emDias = (texto) => Date.parse(`${texto}T00:00Z`) / 864e5;
+const horaDeBrasilia = () => (Math.floor(Date.now() / 36e5) + 21) % 24;
 const diaDeHoje = () => Math.floor((Date.now() / 36e5 - 3) / 24);
 /** A chuva de um dia pode virar chuva acumulada na rodada seguinte: é o mesmo alerta. */
 const familia = (tipo) => (tipo === 'acumulado' ? 'chuva' : tipo);
 
-/** Os que a pessoa ainda não viu: de outro período, ou que subiram de nível. Já deixa anotado. */
+/**
+ * Os que a pessoa ainda não viu: de outro período, ou que subiram de nível. O que foi mostrado com 2 dias ou mais volta uma vez, na
+ * véspera, como lembrete. Já deixa anotado.
+ */
 function novidades(alertas, estado) {
   const novos = [];
   for (const a of [...alertas].sort((x, y) => emDias(x.de) - emDias(y.de))) {
     if (a.nivel < estado.nivel || emDias(a.ate) < diaDeHoje() || emDias(a.de) > diaDeHoje() + ATE_DIAS_ANTES) continue;
     const visto = estado.vistos[familia(a.tipo)];
     const mesmo = visto && emDias(a.de) <= emDias(visto.ate) + 1;
-    if (!mesmo || a.nivel > visto.nivel) novos.push(a);
+    const novo = !mesmo || a.nivel > visto.nivel;
+    const falta = emDias(a.de) - diaDeHoje();
+    const lembrete = !novo && visto.lembrar && falta >= 0 && falta <= 1 && horaDeBrasilia() >= LEMBRETE_DESDE;
+    if (novo) novos.push(a);
+    else if (lembrete) novos.push({ ...a, lembrete });
     estado.vistos[familia(a.tipo)] = {
       ate: mesmo && visto.ate > a.ate ? visto.ate : a.ate,
       nivel: mesmo ? Math.max(visto.nivel, a.nivel) : a.nivel,
+      lembrar: mesmo ? Boolean(visto.lembrar) && !lembrete && falta >= 0 && !(novo && falta <= 1) : falta >= 2,
     };
   }
   return novos;
@@ -90,8 +101,10 @@ function mostrarAlerta(a) {
   const curta = (d) => `${+d.slice(8)}/${+d.slice(5, 7)}`;
   const quando = a.de === a.ate ? curta(a.de) : `${curta(a.de)} a ${curta(a.ate)}`;
   const falta = emDias(a.de) - diaDeHoje();
-  const espera = falta > 0 ? ` Ainda não está em vigor: começa ${falta === 1 ? 'amanhã' : `em ${falta} dias`}.` : '';
-  return mostrar(`${a.nome}: ${a.titulo}`, `${quando}.${espera} ${a.texto} Automático, não oficial.`, {
+  const espera =
+    falta > 0 && !a.lembrete ? ` Ainda não está em vigor: começa ${falta === 1 ? 'amanhã' : `em ${falta} dias`}.` : '';
+  const titulo = a.lembrete ? `Começa ${falta ? 'amanhã' : 'hoje'}: ${a.titulo} (${a.nome})` : `${a.nome}: ${a.titulo}`;
+  return mostrar(titulo, `${quando}.${espera} ${a.texto} Automático, não oficial.`, {
     tag: `a735-${familia(a.tipo)}`,
     renotify: true,
   });
