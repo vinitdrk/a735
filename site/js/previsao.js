@@ -80,6 +80,7 @@ function desenhar() {
   desenharAvisos(dias);
   $('pv-dias').replaceChildren(...linhasDosDias(dias));
   desenharLonge(dias);
+  desenharGrafico();
   desenharModelos(dias);
   desenharErros();
 }
@@ -277,17 +278,25 @@ function linhasDosDias(dias) {
 }
 
 /* ---------- previsão estendida ---------- */
+const diasLonge = (dias) =>
+  (previsao.longe || [])
+    .map((p) => ({ ...p, d: deIso(p.dia), chuva: [0, null, null, p.chuva] }))
+    .filter((p) => p.d > dias.at(-1).d);
+
 /** Os dias depois do último da previsão principal, até o 15º. Ficam fora dos alertas, da imagem e do arquivo para aplicativos. */
 function desenharLonge(dias) {
-  const ultimo = dias.at(-1).d;
-  const longe = (previsao.longe || [])
-    .map((p) => ({ ...p, d: deIso(p.dia), chuva: [0, null, null, p.chuva] }))
-    .filter((p) => p.d > ultimo);
+  const longe = diasLonge(dias);
   $('mo-longe').hidden = !longe.length;
   if (!longe.length) return;
   $('lo-t').textContent = `Previsão estendida, até ${diaCurto(longe.at(-1).d).split(' ')[1]}`;
   $('lo-p').textContent = 'Uma tendência para os dias seguintes. Quanto mais longe, mais ela se aproxima do normal do mês.';
   $('lo-dias').replaceChildren(...linhasDosDias(longe));
+  const soma = previsao.longeChuva;
+  $('lo-mm').hidden = !soma;
+  if (soma)
+    $('lo-mm').textContent =
+      `Chuva somada nestes ${soma.dias} dias: perto de ${numero(soma.mm, 0)} mm, contra ${numero(soma.normal, 0)} do normal. ` +
+      'Não há mm por dia porque, a esta distância, eles erraram mais nos testes do que dizer zero todos os dias.';
   $('lo-aviso').replaceChildren(
     cria('strong', {}, 'Esta parte não é confiável.'),
     ' Em testes com previsões de maio a dezembro de 2026, a máxima errou em média 2,3 °C com 8 dias de antecedência e 3,1 °C com 14. ' +
@@ -295,6 +304,84 @@ function desenharLonge(dias) {
       'Estes dias não geram alertas.',
   );
 }
+
+/* ---------- gráfico ---------- */
+let quantosDias = 8;
+/** Os dias no formato do gráfico; com 15, os da estendida entram marcados. */
+function diasDoGrafico() {
+  const dias = diasAFrente();
+  const todos = quantosDias > 8 ? [...dias, ...diasLonge(dias).map((p) => ({ ...p, longe: true }))] : dias;
+  return todos.map((p) => ({
+    ...p,
+    semana: partes(p.d).semana,
+    dia: partes(p.d).dia,
+    max: p.max.v,
+    min: p.min.v,
+    faixaMax: margem('max', p),
+    faixaMin: margem('min', p),
+    normal: normalDe(p)?.slice(0, 2),
+    chance: chanceDeChuva(p),
+    mm: p.chuva?.[2],
+  }));
+}
+
+async function desenharGrafico() {
+  $('gr-ate').hidden = !diasLonge(diasAFrente()).length;
+  if (!$('mo-grafico').open) return;
+  const { desenharNaPagina } = await import('./grafico.js');
+  const dias = diasDoGrafico();
+  const umaCasa = (v) => `${numero(v, 1)} °C`;
+  const faixa = (f) => (f ? [['faixa', `${numero(f[0], 1)} a ${umaCasa(f[1])}`]] : []);
+  desenharNaPagina($('gr'), dias, {
+    descricao: `Máxima, mínima e chance de chuva de ${diaCurto(dias[0].d)} a ${diaCurto(dias.at(-1).d)}.`,
+    conteudo: (i) => {
+      const p = dias[i];
+      return {
+        titulo: nomeDoDia(p.d),
+        linhas: [
+          ['Máxima', umaCasa(p.max), 'var(--laranja)'],
+          ...faixa(p.faixaMax),
+          ['Mínima', umaCasa(p.min), 'var(--azul)'],
+          ...faixa(p.faixaMin),
+          ...(existe(p.chance) ? [['Chance de chuva', `${p.chance}%`]] : []),
+          ...(p.mm >= 1 ? [['Chuva', `${numero(p.mm, 0)} mm`]] : []),
+        ],
+      };
+    },
+  });
+  $('gr-n').textContent =
+    'Laranja, máxima; azul, mínima. A cor clara em volta acertou 8 de cada 10 dias, e o tracejado é o normal do mês.' +
+    (quantosDias > 8 ? ' No fundo cinza, a previsão estendida, que não é confiável.' : '');
+}
+/** Muda a largura, abre o módulo: só o gráfico depende disso. */
+export const redesenhar = () => previsao && !$('pv-corpo').hidden && desenharGrafico();
+$('gr-ate').onchange = ({ target }) => {
+  quantosDias = +target.value;
+  desenharGrafico();
+};
+$('gr-png').onclick = async () => {
+  const botao = $('gr-png');
+  botao.disabled = true;
+  try {
+    const { desenharPng } = await import('./grafico.js');
+    const dias = diasDoGrafico();
+    const imagem = await desenharPng(dias, {
+      titulo: 'Previsão para José Bonifácio',
+      subtitulo: `${diaCurto(dias[0].d)} a ${diaCurto(dias.at(-1).d)}, atualizada em ${momento(previsao.em)}`,
+      rodape: [
+        'A cor clara em volta das linhas acertou 8 de cada 10 dias.',
+        ...(dias.some((p) => p.longe) ? ['No fundo cinza, a previsão estendida, que não é confiável.'] : []),
+        `${location.host}${location.pathname}, com dados de INMET e Open-Meteo`,
+      ],
+    });
+    baixar(`grafico-jose-bonifacio-${iso(hoje())}.png`, imagem);
+    responder(botao, 'Gráfico baixado');
+  } catch {
+    responder(botao, 'Não deu para criar a imagem');
+  } finally {
+    botao.disabled = false;
+  }
+};
 
 /* ---------- modelos ---------- */
 const VALOR = 0; // posições em cada linha de modelo, como o robô escreve

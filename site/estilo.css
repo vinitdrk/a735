@@ -23,6 +23,11 @@
   --aviso-vermelho: light-dark(#cf2230, #f2555f);
   --aviso-roxo: light-dark(#8133c4, #b57bf3);
   --verde: light-dark(#00b894, #00a888);
+  --ocre: light-dark(#f2a600, #d28e05);
+  --rosa: light-dark(#ee7fac, #e24d8b);
+  --folha: light-dark(#008a17, #0aac23);
+  --violeta: light-dark(#6a4ce2, #9887ef);
+  --vermelho: light-dark(#ec4647, #eb6263);
   --futuro: light-dark(#d6dadd, #343a3f);
   --barra-normal: light-dark(#b4b9bd, #5b6369);
   --texto: Barlow, 'Barlow reserva', system-ui, sans-serif;
@@ -173,8 +178,13 @@ input:user-invalid { border-color: var(--laranja); }
 .grafico { height: 270px; touch-action: pan-y; border-radius: 4px; }
 .grafico.alto { height: 320px; }
 .grafico.baixo { height: 220px; }
+.grafico.previsao { height: 430px; }
 .chaveta { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 15px; }
 .chaveta span { display: flex; align-items: center; gap: 7px; }
+.chaveta button { display: flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 11px; border: 1px solid var(--linha); border-radius: 8px; background: none; }
+.chaveta button:hover { border-color: var(--tinta); }
+.chaveta button::after { content: '×'; font-size: 19px; line-height: 1; color: var(--suave); }
+.chaveta + .escolhas { margin-top: 10px; }
 .chaveta i { width: 20px; border-top: 3px solid var(--cor); }
 .chaveta i.tracejada { border-top: 2px dashed var(--cor); }
 .chaveta i.barra { width: 12px; border-top-width: 10px; }

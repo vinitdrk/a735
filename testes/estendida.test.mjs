@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { combinar } from '../robo/combina.mjs';
-import { FICA, estender, normalDoDia } from '../robo/estendida.mjs';
+import { FICA, estender, normalDoDia, somarChuva } from '../robo/estendida.mjs';
 import { deIso } from '../site/js/tempo.js';
 
 const NORMAL = Array.from({ length: 12 }, (_, m) => [30 + m, 20 + m]);
@@ -72,4 +72,13 @@ test('os dias distantes usam o viés do 7º dia', () => {
   assert.ok(Math.abs(longe[0].max - 31.5) < 0.7, `${longe[0].max}`);
   assert.ok(Math.abs(longe[1].max - longe[0].max - 1) < 0.4);
   assert.equal(longe[2].max, null, 'um modelo só não basta');
+});
+
+test('a soma da chuva fica no meio do caminho entre os modelos e o normal', () => {
+  const normal = Array(12).fill([30, 20, 152]); // 5 mm por dia
+  const primeiro = deIso('2026-01-06');
+  const dia = { a: 10, b: 20, c: 0, d: null };
+  assert.deepEqual(somarChuva({ porDia: Array(6).fill(dia), primeiro, normal }), { mm: 45, normal: 30, dias: 6 });
+  assert.equal(somarChuva({ porDia: [dia, { a: 1, b: 2 }], primeiro, normal }), null, 'dois modelos não bastam');
+  assert.equal(somarChuva({ porDia: [], primeiro, normal }), null);
 });

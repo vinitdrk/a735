@@ -8,7 +8,7 @@ import { CHOVE, calibrar, choveu, choveuForte, errosNaChuva, ponderar } from './
 import { combinar } from './combina.mjs';
 import { RESUMOS, resumirDia } from './dia.mjs';
 import { receitaDoDia } from './dodia.mjs';
-import { estender } from './estendida.mjs';
+import { estender, somarChuva } from './estendida.mjs';
 import { alertasPassados } from './passados.mjs';
 import { RODADA_VELHA } from './previsoes.mjs';
 import { AGORA, AGORA_H, gravar, lerJson } from './util.mjs';
@@ -172,7 +172,7 @@ function anotar(livro, proximas, hoje) {
 
 /** Os dias depois do último da previsão principal, com a chance de chuva que a conta dele daria. */
 async function previsaoEstendida({ dias, ultimo, chanceDe, longe, lista, hoje, normal }) {
-  if (!normal || !lista.length || !dias.length) return [];
+  if (!normal || !lista.length || !dias.length) return { longe: [], longeChuva: null };
   const d0 = diaDe(lista[0][0]);
   const n = hoje - d0;
   const primeiro = hoje + ANTECEDENCIAS.length;
@@ -189,8 +189,11 @@ async function previsaoEstendida({ dias, ultimo, chanceDe, longe, lista, hoje, n
     for (const [v, x] of Object.entries({ max: max.v, min: min.v, chuva }))
       if (existe(x)) ((livro[v] ??= {})[ANTECEDENCIAS.length + i] ??= {})[dia] = x;
   });
+  const porDia = longe.slice(0, linhas.length).map((p) => p.mm);
+  const longeChuva = somarChuva({ porDia, primeiro, normal });
+  if (longeChuva) (livro.soma ??= {})[iso(hoje)] = longeChuva;
   if (linhas.length) await gravar(LIVRO_ESTENDIDA, `${JSON.stringify(livro, null, 1)}\n`);
-  return linhas;
+  return { longe: linhas, longeChuva };
 }
 
 /**
@@ -318,15 +321,18 @@ export async function previsaoPropria({ meses, lista, hoje, era5, prox, longe = 
   // sem coleta agora, vale a última previsão, com a hora dela
   const temNova = Boolean(atual.prox[1]?.max);
   if (temNova)
-    atual.longe = await previsaoEstendida({
-      dias: R.longe,
-      ultimo: R.prox.at(-1),
-      chanceDe: chuvas.at(-1).chanceDe,
-      longe,
-      lista,
-      hoje,
-      normal,
-    });
+    Object.assign(
+      atual,
+      await previsaoEstendida({
+        dias: R.longe,
+        ultimo: R.prox.at(-1),
+        chanceDe: chuvas.at(-1).chanceDe,
+        longe,
+        lista,
+        hoje,
+        normal,
+      }),
+    );
   if (temNova) await gravar(ULTIMA, `${JSON.stringify(atual)}\n`);
   const publicada = temNova ? atual : await lerJson(ULTIMA, atual);
   if (publicada.hoje === iso(hoje) && publicada.dodia) publicada.dodia.horas = dodia.horas;

@@ -17,7 +17,11 @@ const CONFERIR_A_CADA = 10 * 6e4;
 /* ---------- abas ---------- */
 const abas = {
   validacao: { titulo: 'Validação', abrir: abrirValidacao, redesenhar },
-  previsao: { titulo: 'Previsão', abrir: async () => (await import('./previsao.js')).abrir() },
+  previsao: {
+    titulo: 'Previsão',
+    abrir: async () => (await import('./previsao.js')).abrir(),
+    redesenhar: async () => (await import('./previsao.js')).redesenhar(),
+  },
   climatologia: {
     titulo: 'Climatologia',
     abrir: async () => (await import('./climatologia.js')).abrir(),

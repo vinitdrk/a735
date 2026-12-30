@@ -1,4 +1,5 @@
 // O que a pessoa escolheu ver. Fica guardado no navegador e vai no endereço, para a comparação poder ser enviada por link.
+import { SELECIONADOS } from './cores.js';
 import { ANTECEDENCIAS, MODELOS, REFERENCIAS, VARIAVEIS } from './config.js';
 
 const CHAVE = 'a735.v2';
@@ -12,7 +13,7 @@ export const estado = {
   ate: null,
   vies: false, // corrigir viés
   era: true, // completar com ERA5
-  escolhidos: null, // até três linhas do ranking nas curvas
+  escolhidos: null, // linhas do ranking nas curvas, uma por cor; null é lugar vago
   ordem: 'mae', // coluna que ordena a tabela
 };
 
@@ -29,7 +30,7 @@ function aplicar(x) {
   if (typeof x.vies === 'boolean') estado.vies = x.vies;
   if (typeof x.era === 'boolean') estado.era = x.era;
   if (Array.isArray(x.escolhidos))
-    estado.escolhidos = [0, 1, 2].map((i) => (conhecido(x.escolhidos[i]) ? x.escolhidos[i] : null));
+    estado.escolhidos = SELECIONADOS.map((_, i) => (conhecido(x.escolhidos[i]) ? x.escolhidos[i] : null));
   if (typeof x.ordem === 'string') estado.ordem = x.ordem;
 }
 

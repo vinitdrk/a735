@@ -48,7 +48,7 @@ svg .s { fill: var(--suave); }
 
 <h1>A735: como o site funciona</h1>
 <p class="lide">Documentação do site que confere modelos de previsão do tempo contra a estação do INMET em José Bonifácio (SP) e publica uma previsão própria.</p>
-<p>Site: <a href="https://vinitdrk.github.io/a735/">vinitdrk.github.io/a735</a>. Código e dados: <a href="https://github.com/vinitdrk/a735">github.com/vinitdrk/a735</a>. Texto da versão 3.4, de 29 de dezembro de 2026. Os números de acerto são dessa data e mudam com o tempo; os atuais estão no site.</p>
+<p>Site: <a href="https://vinitdrk.github.io/a735/">vinitdrk.github.io/a735</a>. Código e dados: <a href="https://github.com/vinitdrk/a735">github.com/vinitdrk/a735</a>. Texto da versão 3.5, de 30 de dezembro de 2026. Os números de acerto são dessa data e mudam com o tempo; os atuais estão no site.</p>
 
 <ol class="sumario">
 <li><a href="#s1">1. O que o site responde</a></li>
@@ -167,7 +167,8 @@ svg .s { fill: var(--suave); }
 <tr><th>Erro da mínima (°C)</th><td>1,6</td><td>1,7</td><td>1,7</td><td>2,0</td><td>2,0</td><td>2,0</td><td>2,1</td><td>2,1</td></tr>
 </tbody>
 </table>
-<p>É um teste com as rodadas de maio a dezembro de 2026 de IFS, AIFS, GFS e AIGFS, os quatro que têm rodadas inteiras guardadas. As médias de cenários ficaram fora dele. No 8º dia elas erram menos que os quatro, então o erro de verdade deve ser um pouco menor. Estes dias não entram nos alertas, na imagem nem no arquivo para aplicativos. O robô anota o que publica em <code>dados/estendida.json</code>, para conferir depois.</p>
+<p>A chuva em mm aparece só somada. Por dia, do 9º ao 14º, os modelos erraram mais (2,5 a 2,9 mm) do que dizer zero todos os dias (2,5 a 2,6). A soma desses seis dias, a meio caminho entre os modelos e o normal, errou 10,5 mm, contra 11,5 de repetir o normal. Choveu 15,5 mm em média.</p>
+<p>É um teste com as rodadas de maio a dezembro de 2026 de IFS, AIFS, GFS e AIGFS, os quatro que têm rodadas inteiras guardadas. As médias de cenários ficaram fora dele. No 8º dia elas erram menos que os quatro, então o erro de verdade deve ser um pouco menor. Estes dias não entram nos alertas, na imagem da lista nem no arquivo para aplicativos. No gráfico, só com a opção de 15 dias, em fundo cinza. O robô anota o que publica em <code>dados/estendida.json</code>, para conferir depois.</p>
 
 <h2 id="s6">6. Chance de chuva</h2>
 <p>É a chance de cair 1 mm ou mais em algum momento do dia. Uma regressão logística olha quantos modelos preveem chuva e quanto, e responde com que frequência choveu de verdade quando a previsão era parecida. Pesa mais quem costuma acertar a chuva daqui, com o erro elevado ao cubo: com 1 dia ou mais de antecedência, AIFS conjunto, AIGFS e AIFS somam mais de dois terços do peso. O resultado sai de 5 em 5%, entre 5 e 95%. Os milímetros são a mediana, com os mesmos pesos. Nos dias de 2025 com pluviômetro, a chance ficou 6% mais certeira do que com pesos iguais (nota de Brier).</p>

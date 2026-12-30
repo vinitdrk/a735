@@ -13,7 +13,7 @@ const AVISO = { margem: 28, titulo: 38, linha: 32, espaco: 14 };
 const TRILHO = [404, 916];
 
 /** As cores da página, já no tema claro ou escuro de agora. */
-function coresDaPagina() {
+export function coresDaPagina() {
   const amostra = document.createElement('span');
   document.body.append(amostra);
   const cor = (nome) => {

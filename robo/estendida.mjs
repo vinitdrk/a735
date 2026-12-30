@@ -45,6 +45,24 @@ function faixaDaEpoca(serie, d0, dia, doNormal) {
 }
 
 /**
+ * Quanto deve chover no total destes dias, em mm. Por dia não vale a pena dizer: no teste, do 9º ao 14º dia, a previsão de mm de
+ * cada dia errou mais (2,5 a 2,9) do que dizer zero todos os dias (2,5 a 2,6). A soma, puxada pela metade para o normal, errou
+ * 10,5 mm, contra 11,5 de repetir o normal, com 15,5 de chuva em média.
+ * @param porDia mm previstos por cada modelo, em cada dia: [{ modelo: mm }]
+ */
+export function somarChuva({ porDia, primeiro, normal }) {
+  const MIN_MODELOS = 3;
+  let [previsto, comum] = [0, 0];
+  for (const [i, modelos] of porDia.entries()) {
+    const mm = Object.values(modelos).filter(existe);
+    if (mm.length < MIN_MODELOS) return null;
+    previsto += mm.reduce((s, x) => s + x, 0) / mm.length;
+    comum += normal[partes(primeiro + i).mes][2] / 30.4;
+  }
+  return porDia.length ? { mm: Math.round((previsto + comum) / 2), normal: Math.round(comum), dias: porDia.length } : null;
+}
+
+/**
  * @param dias dias[i] = { max, min, chance }, do 9º em diante, como saem da receita do último dia da previsão principal; null onde
  *   faltaram modelos
  * @param primeiro o 9º dia

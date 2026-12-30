@@ -5,7 +5,10 @@ const RAMPAS = {
   escuro: ['#b6d5f8', '#519ced', '#1d4f8f', '#2b2f33', '#8a3532', '#ec6a5e', '#ffc9bf'],
 };
 const PASSOS = 256;
-export const SELECIONADOS = ['var(--azul)', 'var(--laranja)', 'var(--verde)'];
+/** Uma por lugar nas curvas. Nesta ordem as vizinhas se distinguem também para quem é daltônico. */
+export const SELECIONADOS = ['azul', 'laranja', 'verde', 'ocre', 'rosa', 'folha', 'violeta', 'vermelho'].map(
+  (n) => `var(--${n})`,
+);
 
 const preferencia = matchMedia('(prefers-color-scheme: dark)');
 export const escuro = () => preferencia.matches;

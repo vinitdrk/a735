@@ -363,7 +363,6 @@ function porqueFaltaWN3({ c, vies }) {
 }
 
 /* ---------- modelos escolhidos para as curvas ---------- */
-let proximaTroca = 0;
 /** Sem escolha que sirva, entram os três primeiros do ranking. O WeatherNext 3 sempre tem lugar, por ser o mais novo. */
 function escolherPadrao() {
   const naTela = (id) => linhas.some((l) => l.modelo.id === id);
@@ -371,19 +370,23 @@ function escolherPadrao() {
   const melhores = linhas.filter((l) => !l.parcial && (!l.modelo.referencia || l.modelo.id === 'comb')).map((l) => l.modelo.id);
   const tres = melhores.filter((id) => id !== 'comb').slice(0, 3);
   if (!tres.includes(WN3) && melhores.includes(WN3)) tres[2] = WN3;
-  estado.escolhidos = [0, 1, 2].map((i) => tres[i] ?? null);
+  estado.escolhidos = SELECIONADOS.map((_, i) => tres[i] ?? null);
 }
 function alternar(id) {
   const lista = [...estado.escolhidos];
   const i = lista.indexOf(id);
   if (i >= 0) lista[i] = null;
-  else if (lista.includes(null)) lista[lista.indexOf(null)] = id;
   else {
-    lista[proximaTroca] = id;
-    proximaTroca = (proximaTroca + 1) % 3;
+    // um lugar vago ou o de um modelo que não aparece neste período
+    const vago = lista.findIndex((x) => !linhas.some((l) => l.modelo.id === x));
+    if (vago < 0) return; // as oito cores estão em uso
+    lista[vago] = id;
   }
+  trocarEscolhidos(lista);
+}
+function trocarEscolhidos(lista) {
   mudar({ escolhidos: lista });
-  marcarEscolhidos(lista);
+  marcarEscolhidos(estado.escolhidos);
   desenharSerie(base);
   if ($('mo-antes').hidden) return;
   desenharHoras(base);
@@ -416,6 +419,25 @@ function datasDoEixo({ a, dias }, largura, porPonto) {
   }
   return lista;
 }
+
+/** Os modelos nas curvas, cada um com o botão de tirar, e a lista para pôr mais. */
+function desenharEscolhas(escolhidos) {
+  const fora = linhas.filter((l) => !escolhidos.some((x) => x.id === l.modelo.id));
+  const cheio = escolhidos.length >= SELECIONADOS.length;
+  const lista = $('serie-mais');
+  lista.disabled = cheio || !fora.length;
+  lista.replaceChildren(
+    cria('option', { value: '' }, cheio ? `Máximo de ${SELECIONADOS.length} modelos` : 'Adicionar modelo'),
+    ...fora.map((l) => cria('option', { value: l.modelo.id }, l.modelo.nome)),
+  );
+  $('serie-menos').hidden = escolhidos.length <= 3;
+}
+$('serie-mais').onchange = ({ target }) => target.value && alternar(target.value);
+$('serie-menos').onclick = () => {
+  estado.escolhidos = null;
+  escolherPadrao();
+  trocarEscolhidos(estado.escolhidos);
+};
 
 function desenharSerie(B) {
   const { c, O, doEra, eixo, dias } = B;
@@ -459,8 +481,13 @@ function desenharSerie(B) {
   $('serie-c').replaceChildren(
     ...(temMedido ? [chave('Medido', 'var(--tinta)')] : []),
     ...(temEra ? [chave('ERA5 ajustado', 'var(--suave)', true)] : []),
-    ...escolhidos.map(({ linha, cor }) => chave(linha.modelo.nome, cor)),
+    ...escolhidos.map(({ id, linha, cor }) => {
+      const b = cria('button', { type: 'button', title: 'Tirar das curvas' }, cria('i', { cor }), linha.modelo.nome);
+      b.onclick = () => alternar(id);
+      return b;
+    }),
   );
+  desenharEscolhas(escolhidos);
   const alvo = $('serie');
   const porPonto = c.dia || resumir ? 1 : 24;
   desenharCurvas(alvo, {
