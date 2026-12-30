@@ -231,6 +231,7 @@ export function combinar({ d0, nd, F, tempo, est, era, hoje, prox, longe = [], e
         margens(
           desvios,
           juntos.map((x) => x?.desacordo ?? NaN),
+          v === 'min',
         ),
       );
       const erro = avaliacao({ B: final, F: F[v][l], C: historico.C, medido: est[v], hoje });
@@ -254,9 +255,14 @@ export function combinar({ d0, nd, F, tempo, est, era, hoje, prox, longe = [], e
       saida.longe[i] = { ...saida.longe[i], [v]: atual ? atual.valor + (ajuste ?? 0) : null };
       ontem = [atual, p.tempo];
     });
-    // a faixa de hoje usa os erros de 1 dia antes: os do próprio dia só valem para as últimas horas
+    // Os erros guardados do próprio dia são das últimas horas, e a faixa de hoje sairia estreita demais. Com as rodadas da
+    // madrugada, a largura certa fica entre ela e a de 1 dia antes: a 60% do caminho, em 916 dias de IFS, AIFS e GFS.
+    const doDia = (k, desacordo) => {
+      const [perto, longe] = [faixaCom[k](desacordo), faixaCom[Math.max(1, k)](desacordo)];
+      return perto && longe && perto.map((x, i) => x + 0.6 * (longe[i] - x));
+    };
     atuais.forEach((atual, k) => {
-      const lados = atual && faixaCom[Math.max(1, k)](atual.desacordo);
+      const lados = atual && doDia(k, atual.desacordo);
       if (lados) saida.prox[k][v].faixa = lados.map((x) => umaCasa(saida.prox[k][v].v + x));
     });
   }

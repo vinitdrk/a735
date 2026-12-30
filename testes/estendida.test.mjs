@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { combinar } from '../robo/combina.mjs';
 import { FICA, estender, normalDoDia, somarChuva } from '../robo/estendida.mjs';
+import { margens } from '../robo/margem.mjs';
 import { deIso } from '../site/js/tempo.js';
 
 const NORMAL = Array.from({ length: 12 }, (_, m) => [30 + m, 20 + m]);
@@ -81,4 +82,16 @@ test('a soma da chuva fica no meio do caminho entre os modelos e o normal', () =
   assert.deepEqual(somarChuva({ porDia: Array(6).fill(dia), primeiro, normal }), { mm: 45, normal: 30, dias: 6 });
   assert.equal(somarChuva({ porDia: [dia, { a: 1, b: 2 }], primeiro, normal }), null, 'dois modelos não bastam');
   assert.equal(somarChuva({ porDia: [], primeiro, normal }), null);
+});
+
+test('na mínima, a faixa acompanha a época do ano', () => {
+  const n = 3 * 365 + 180;
+  // erro grande no primeiro semestre e pequeno no segundo; o dia previsto cai no meio do ano, logo depois do último
+  const erros = Array.from({ length: n }, (_, d) => (d % 2 ? 1 : -1) * (d % 365 < 180 ? 3 : 1));
+  const iguais = Array(n).fill(1);
+  const largura = (dias, porEpoca) => {
+    const [lo, hi] = margens(erros.slice(0, dias), iguais.slice(0, dias), porEpoca)(1);
+    return hi - lo;
+  };
+  assert.ok(largura(3 * 365 + 90, true) > 1.4 * largura(2 * 365 + 270, true));
 });
