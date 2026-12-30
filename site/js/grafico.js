@@ -9,20 +9,27 @@ import { svg } from './pagina.js';
 const ESQUERDA = 40;
 const DIREITA = 6;
 const TOPO = 30;
-const DATAS = 46; // dia da semana e dia do mês
+const DATAS = 68; // mm, dia da semana e dia do mês
+const AVISO = 34; // cada alerta, em cima: nome e barra
+/** Altura do gráfico inteiro. */
+const alturaCom = (avisos) => 450 + avisos.length * AVISO;
 const VAO = 34; // entre a temperatura e a chuva
 const LETRA = 14;
 
 /**
  * @param dias { semana, dia, max, min, faixaMax, faixaMin, normal: [máx, mín], chance, mm, longe }: longe marca os da estendida
- * @returns { pecas, x, coluna, base } x: índice → centro da coluna
+ * @param avisos { titulo, nivel, cor, de, ate, falta }: de e ate são posições em dias; falta diz quanto falta para começar
+ * @param soma { mm } de chuva em todos os dias da estendida
+ * @returns { pecas, x, coluna, topo, base } x: índice → centro da coluna
  */
-export function montarGrafico(dias, largura, altura) {
+export function montarGrafico({ dias, avisos, soma }, largura) {
+  const altura = alturaCom(avisos);
+  const inicio = avisos.length * AVISO;
   const pecas = [];
   const coluna = (largura - ESQUERDA - DIREITA) / dias.length;
   const x = (i) => ESQUERDA + (i + 0.5) * coluna;
-  const chuva = { alto: Math.round((altura - TOPO - DATAS - VAO) * 0.27), base: altura - DATAS };
-  const temperatura = { topo: TOPO, base: chuva.base - chuva.alto - VAO };
+  const chuva = { alto: Math.round((altura - inicio - TOPO - DATAS - VAO) * 0.27), base: altura - DATAS };
+  const temperatura = { topo: inicio + TOPO, base: chuva.base - chuva.alto - VAO };
   const texto = (conteudo, px, py, mais) => pecas.push({ tipo: 'texto', texto: conteudo, x: px, y: py, cor: 'suave', ...mais });
   const linha = (pontos, cor, mais) => pecas.push({ tipo: 'linha', pontos, cor, grossura: 1, ...mais });
   // em tela estreita os números dos dias vizinhos se encostariam
@@ -31,9 +38,18 @@ export function montarGrafico(dias, largura, altura) {
   const primeiroLonge = dias.findIndex((p) => p.longe);
   if (primeiroLonge >= 0) {
     const de = x(primeiroLonge) - coluna / 2;
-    pecas.push({ tipo: 'barra', x: de, y: 0, w: largura - de, h: chuva.base, cor: 'painel' });
-    texto('pouco confiável', de + 8, 17, { alinhar: 'left' });
+    pecas.push({ tipo: 'barra', x: de, y: inicio, w: largura - de, h: chuva.base + 22 - inicio, cor: 'painel' });
+    texto('pouco confiável', de + 8, inicio + 17, { alinhar: 'left' });
+    if (soma) texto(`soma: ${numero(soma.mm, 0)} mm`, (de + largura) / 2, chuva.base + 17, { forte: true });
   }
+  avisos.forEach((a, i) => {
+    const [de, ate] = [x(a.de) - coluna / 2 + 2, x(a.ate) + coluna / 2 - 2];
+    const nome = `${a.titulo} · ${a.nivel}, ${a.falta ? 'previsto' : 'em vigor'}`;
+    const y = i * AVISO;
+    texto(nome, Math.max(0, Math.min(de, largura - larguraDe(nome))), y + 13, { alinhar: 'left', forte: true });
+    // cheia, em vigor; vazada, ainda não, como na lista de alertas
+    pecas.push({ tipo: a.falta ? 'moldura' : 'barra', x: de, y: y + 19, w: ate - de, h: 8, cor: `aviso-${a.cor}` });
+  });
 
   const [menor, maior] = extremos(
     dias.flatMap((p) => [p.max, p.min, ...(p.faixaMax || []), ...(p.faixaMin || []), ...(p.normal || [])]),
@@ -103,7 +119,9 @@ export function montarGrafico(dias, largura, altura) {
 
   const passoDaChuva = cabe(31);
   const passoDosDias = cabe(27);
+  texto('mm', ESQUERDA - 8, chuva.base + 17, { alinhar: 'right' });
   dias.forEach((p, i) => {
+    if (existe(p.mm)) texto(p.mm >= 1 || !p.mm ? numero(p.mm, 0) : '<1', x(i), chuva.base + 17, { forte: true });
     if (existe(p.chance)) {
       const w = Math.min(coluna * 0.62, 46);
       const topo = yChuva(p.chance);
@@ -123,7 +141,14 @@ export function montarGrafico(dias, largura, altura) {
       texto(String(p.dia), x(i), altura - 7, { forte: true });
     }
   });
-  return { pecas, x, coluna, base: chuva.base };
+  return { pecas, x, coluna, topo: temperatura.topo, base: chuva.base };
+}
+
+let regua = null;
+function larguraDe(texto) {
+  regua ??= document.createElement('canvas').getContext('2d');
+  regua.font = `600 ${LETRA}px Condensada, "Arial Narrow", sans-serif`;
+  return regua.measureText(texto).width;
 }
 
 const LADO = { left: 'start', right: 'end', center: 'middle' };
@@ -144,6 +169,16 @@ const emSvg = {
       opacity: p.opacidade,
     }),
   barra: (p) => svg('rect', { x: p.x, y: p.y, width: p.w, height: p.h, fill: `var(--${p.cor})`, opacity: p.opacidade ?? 1 }),
+  moldura: (p) =>
+    svg('rect', {
+      x: p.x + 1,
+      y: p.y + 1,
+      width: p.w - 2,
+      height: p.h - 2,
+      fill: 'none',
+      stroke: `var(--${p.cor})`,
+      'stroke-width': 2,
+    }),
   bola: (p) => svg('circle', { cx: p.x, cy: p.y, r: p.r, fill: `var(--${p.cor})`, stroke: 'var(--fundo)', 'stroke-width': 1.5 }),
   texto: (p) =>
     svg(
@@ -160,17 +195,18 @@ const emSvg = {
 };
 
 /** @param conteudo índice → o que a dica mostra */
-export function desenharNaPagina(alvo, dias, { descricao, conteudo }) {
-  const [largura, altura] = [alvo.clientWidth, alvo.clientHeight];
+export function desenharNaPagina(alvo, dados, { descricao, conteudo }) {
+  const largura = alvo.clientWidth;
+  alvo.style.height = `${alturaCom(dados.avisos)}px`;
   alvo.replaceChildren();
   alvo.setAttribute('role', 'img');
   alvo.setAttribute('aria-label', `${descricao} Use as setas para percorrer os valores.`);
   if (!largura) return;
-  const { pecas, x, coluna, base } = montarGrafico(dias, largura, altura);
-  const marca = svg('line', { y1: TOPO, y2: base, stroke: 'var(--tinta)', visibility: 'hidden' });
+  const { pecas, x, coluna, topo, base } = montarGrafico(dados, largura);
+  const marca = svg('line', { y1: topo, y2: base, stroke: 'var(--tinta)', visibility: 'hidden' });
   alvo.append(...pecas.map((p) => emSvg[p.tipo](p)), marca);
   ligarDica(alvo, {
-    n: dias.length,
+    n: dados.dias.length,
     indiceEm: (px) => Math.floor((px - ESQUERDA) / coluna),
     xDe: x,
     conteudo,
@@ -202,6 +238,11 @@ const naTela = {
     g.fillStyle = cor[p.cor];
     g.fillRect(p.x, p.y, p.w, p.h);
   },
+  moldura(g, p, cor) {
+    g.strokeStyle = cor[p.cor];
+    g.lineWidth = 2;
+    g.strokeRect(p.x + 1, p.y + 1, p.w - 2, p.h - 2);
+  },
   bola(g, p, cor) {
     g.fillStyle = cor[p.cor];
     g.strokeStyle = cor.fundo;
@@ -225,12 +266,13 @@ const naTela = {
   },
 };
 
-const IMAGEM = { altura: 430, borda: 28, topo: 116, linha: 21, escala: 2 };
+const IMAGEM = { borda: 28, topo: 116, linha: 21, escala: 2 };
 /** O gráfico numa imagem PNG, com título, legenda e rodapé, nas cores do tema de agora. */
-export async function desenharPng(dias, { titulo, subtitulo, rodape }) {
+export async function desenharPng(dados, { titulo, subtitulo, rodape }) {
   await Promise.all(['600 14px Condensada', '500 14px Condensada'].map((f) => document.fonts.load(f)));
-  const { borda, topo, altura, linha, escala } = IMAGEM;
-  const largura = Math.max(560, dias.length * 48) + 2 * borda;
+  const { borda, topo, linha, escala } = IMAGEM;
+  const altura = alturaCom(dados.avisos);
+  const largura = Math.max(560, dados.dias.length * 48) + 2 * borda;
   const tela = document.createElement('canvas');
   tela.width = largura * escala;
   tela.height = (topo + altura + 26 + rodape.length * linha + 8) * escala;
@@ -268,7 +310,7 @@ export async function desenharPng(dias, { titulo, subtitulo, rodape }) {
   }
   g.save();
   g.translate(borda, topo);
-  montarGrafico(dias, largura - 2 * borda, altura).pecas.forEach(pintar);
+  montarGrafico(dados, largura - 2 * borda).pecas.forEach(pintar);
   g.restore();
   rodape.forEach((texto, i) => escrever(texto, borda, topo + altura + 28 + i * linha));
   return new Promise((certo, errado) => tela.toBlob((blob) => (blob ? certo(blob) : errado(Error('sem imagem'))), 'image/png'));

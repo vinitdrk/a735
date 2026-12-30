@@ -125,7 +125,7 @@ function avisosEmPalavras(nomeDe) {
     if (!aviso) return [];
     const ligacao = ate.d - de.d === 1 ? 'e' : 'a';
     const quando = de === ate ? nomeDe(de.d) : `${nomeDe(de.d)} ${ligacao} ${nomeDe(ate.d).toLowerCase()}`;
-    return { ...aviso, quando: `${aviso.nome} · ${quando}`, falta: Math.max(0, de.d - hoje()) };
+    return { ...aviso, quando: `${aviso.nome} · ${quando}`, falta: Math.max(0, de.d - hoje()), dias: [de.d, ate.d] };
   });
 }
 
@@ -307,11 +307,15 @@ function desenharLonge(dias) {
 
 /* ---------- gráfico ---------- */
 let quantosDias = 8;
-/** Os dias no formato do gráfico; com 15, os da estendida entram marcados. */
-function diasDoGrafico() {
+/** Dias, alertas e soma da chuva no formato do gráfico; com 15 dias, os da estendida entram marcados. */
+function dadosDoGrafico() {
   const dias = diasAFrente();
   const todos = quantosDias > 8 ? [...dias, ...diasLonge(dias).map((p) => ({ ...p, longe: true }))] : dias;
-  return todos.map((p) => ({
+  const lugar = (d) => todos.findIndex((p) => p.d === d);
+  const avisos = avisosEmPalavras(nomeDoDia)
+    .map((a) => ({ titulo: a.titulo, nivel: a.nome, cor: a.cor, falta: a.falta, de: lugar(a.dias[0]), ate: lugar(a.dias[1]) }))
+    .sort((a, b) => a.falta - b.falta);
+  const doGrafico = todos.map((p) => ({
     ...p,
     semana: partes(p.d).semana,
     dia: partes(p.d).dia,
@@ -323,16 +327,18 @@ function diasDoGrafico() {
     chance: chanceDeChuva(p),
     mm: p.chuva?.[2],
   }));
+  return { dias: doGrafico, avisos, soma: previsao.longeChuva };
 }
 
 async function desenharGrafico() {
   $('gr-ate').hidden = !diasLonge(diasAFrente()).length;
   if (!$('mo-grafico').open) return;
   const { desenharNaPagina } = await import('./grafico.js');
-  const dias = diasDoGrafico();
+  const dados = dadosDoGrafico();
+  const { dias } = dados;
   const umaCasa = (v) => `${numero(v, 1)} °C`;
   const faixa = (f) => (f ? [['faixa', `${numero(f[0], 1)} a ${umaCasa(f[1])}`]] : []);
-  desenharNaPagina($('gr'), dias, {
+  desenharNaPagina($('gr'), dados, {
     descricao: `Máxima, mínima e chance de chuva de ${diaCurto(dias[0].d)} a ${diaCurto(dias.at(-1).d)}.`,
     conteudo: (i) => {
       const p = dias[i];
@@ -364,12 +370,14 @@ $('gr-png').onclick = async () => {
   botao.disabled = true;
   try {
     const { desenharPng } = await import('./grafico.js');
-    const dias = diasDoGrafico();
-    const imagem = await desenharPng(dias, {
+    const dados = dadosDoGrafico();
+    const { dias } = dados;
+    const imagem = await desenharPng(dados, {
       titulo: 'Previsão para José Bonifácio',
       subtitulo: `${diaCurto(dias[0].d)} a ${diaCurto(dias.at(-1).d)}, atualizada em ${momento(previsao.em)}`,
       rodape: [
         'A cor clara em volta das linhas acertou 8 de cada 10 dias.',
+        ...(dados.avisos.length ? ['Alertas automáticos do site, não oficiais. Barra cheia, em vigor; vazada, previsto.'] : []),
         ...(dias.some((p) => p.longe) ? ['No fundo cinza, a previsão estendida, que não é confiável.'] : []),
         `${location.host}${location.pathname}, com dados de INMET e Open-Meteo`,
       ],

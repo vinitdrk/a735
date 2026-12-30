@@ -14,6 +14,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preload" href="fontes/condensada-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fontes/barlow-400.woff2" as="font" type="font/woff2" crossorigin>
+<script src="js/tema.js"></script>
 <link rel="stylesheet" href="estilo.css">
 <link rel="modulepreload" href="js/app.js">
 <link rel="modulepreload" href="js/config.js">
@@ -47,6 +48,7 @@
       <a href="#previsao">Previsão</a>
       <a href="#climatologia">Climatologia</a>
     </nav>
+    <label class="chave"><input type="checkbox" role="switch" id="tema">Escuro</label>
   </div>
 </header>
 
@@ -188,7 +190,14 @@
       <span><i class="mostra risco"></i>normal do mês</span>
     </div>
     <div class="modulos separado">
-    <details class="modulo" id="mo-grafico" open>
+    <details class="modulo" id="mo-longe" hidden>
+      <summary><h2 id="lo-t"></h2></summary>
+      <p id="lo-p" class="suave"></p>
+      <ol class="dias" id="lo-dias"></ol>
+      <p id="lo-mm"></p>
+      <p id="lo-aviso" class="ressalva"></p>
+    </details>
+    <details class="modulo" id="mo-grafico">
       <summary><h2>Gráfico</h2></summary>
       <div class="escolhas">
         <div class="opcoes" id="gr-ate" role="radiogroup" aria-label="Quantos dias mostrar">
@@ -199,13 +208,6 @@
       </div>
       <svg id="gr" class="grafico previsao"></svg>
       <p class="nota" id="gr-n"></p>
-    </details>
-    <details class="modulo" id="mo-longe" hidden>
-      <summary><h2 id="lo-t"></h2></summary>
-      <p id="lo-p" class="suave"></p>
-      <ol class="dias" id="lo-dias"></ol>
-      <p id="lo-mm"></p>
-      <p id="lo-aviso" class="ressalva"></p>
     </details>
     </div>
     <div class="modulos">
@@ -353,7 +355,7 @@
 
 <footer>
   <div class="largura">
-    <p>Medições: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">INMET, estação automática A735</a>, pela <a href="https://registry.opendata.aws/wis2-global-cache/" target="_blank" rel="noopener">rede WIS2 da OMM</a>. Previsões e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). <a href="documentacao.pdf" target="_blank" rel="noopener">Documentação (PDF)</a>. Versão 3.5<span id="rodape-gh" hidden>, com o <a href="https://github.com/" target="_blank" rel="noopener">código no GitHub</a></span>.</p>
+    <p>Medições: <a href="https://tempo.inmet.gov.br/TabelaEstacoes/A735" target="_blank" rel="noopener">INMET, estação automática A735</a>, pela <a href="https://registry.opendata.aws/wis2-global-cache/" target="_blank" rel="noopener">rede WIS2 da OMM</a>. Previsões e ERA5: <a href="https://open-meteo.com/en/docs/previous-runs-api" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0). <a href="documentacao.pdf" target="_blank" rel="noopener">Documentação (PDF)</a>. Versão 3.6<span id="rodape-gh" hidden>, com o <a href="https://github.com/" target="_blank" rel="noopener">código no GitHub</a></span>.</p>
   </div>
 </footer>
 

@@ -1,6 +1,6 @@
 // Arranque: liga as abas, os avisos, a atualização automática e o uso sem internet.
 import { recarregar, limparCaixa, lerMinhas, oIndice, sincronizar, usarEmbutido, esquecerAoVivo } from './dados.js';
-import { aoMudarTema } from './cores.js';
+import { aoMudarTema, iniciarTema } from './cores.js';
 import { esconderDica } from './dica.js';
 import { aplicarEndereco, iniciarEstado, lerEndereco } from './estado.js';
 import './instalar.js';
@@ -163,6 +163,7 @@ async function iniciar() {
     cancelAnimationFrame(pedido);
     pedido = requestAnimationFrame(refazer);
   });
+  iniciarTema($('tema'));
   aoMudarTema(refazer);
   document.fonts?.ready.then(refazer); // os números dentro das faixas são desenhados com a fonte do site
 
