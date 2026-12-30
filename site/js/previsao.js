@@ -308,12 +308,12 @@ function desenharLonge(dias) {
 /* ---------- gráfico ---------- */
 let quantosDias = 8;
 /** Dias, alertas e soma da chuva no formato do gráfico; com 15 dias, os da estendida entram marcados. */
-function dadosDoGrafico() {
+function dadosDoGrafico(nomeDe = nomeDoDia) {
   const dias = diasAFrente();
   const todos = quantosDias > 8 ? [...dias, ...diasLonge(dias).map((p) => ({ ...p, longe: true }))] : dias;
   const lugar = (d) => todos.findIndex((p) => p.d === d);
-  const avisos = avisosEmPalavras(nomeDoDia)
-    .map((a) => ({ titulo: a.titulo, nivel: a.nome, cor: a.cor, falta: a.falta, de: lugar(a.dias[0]), ate: lugar(a.dias[1]) }))
+  const avisos = avisosEmPalavras(nomeDe)
+    .map((a) => ({ titulo: a.titulo, quando: a.quando, cor: a.cor, falta: a.falta, de: lugar(a.dias[0]), ate: lugar(a.dias[1]) }))
     .sort((a, b) => a.falta - b.falta);
   const doGrafico = todos.map((p) => ({
     ...p,
@@ -370,14 +370,14 @@ $('gr-png').onclick = async () => {
   botao.disabled = true;
   try {
     const { desenharPng } = await import('./grafico.js');
-    const dados = dadosDoGrafico();
+    const dados = dadosDoGrafico((d) => diaCurto(d).split('/')[0]); // pode ser vista outro dia: nada de "hoje"
     const { dias } = dados;
     const imagem = await desenharPng(dados, {
       titulo: 'Previsão para José Bonifácio',
       subtitulo: `${diaCurto(dias[0].d)} a ${diaCurto(dias.at(-1).d)}, atualizada em ${momento(previsao.em)}`,
       rodape: [
         'A cor clara em volta das linhas acertou 8 de cada 10 dias.',
-        ...(dados.avisos.length ? ['Alertas automáticos do site, não oficiais. Barra cheia, em vigor; vazada, previsto.'] : []),
+        ...(dados.avisos.length ? ['Alertas automáticos do site, não oficiais. Cheio, em vigor; vazado, previsto.'] : []),
         ...(dias.some((p) => p.longe) ? ['No fundo cinza, a previsão estendida, que não é confiável.'] : []),
         `${location.host}${location.pathname}, com dados de INMET e Open-Meteo`,
       ],

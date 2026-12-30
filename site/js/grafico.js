@@ -10,21 +10,35 @@ const ESQUERDA = 40;
 const DIREITA = 6;
 const TOPO = 30;
 const DATAS = 68; // mm, dia da semana e dia do mês
-const AVISO = 34; // cada alerta, em cima: nome e barra
+const AVISO = 23; // cada linha da lista de alertas
+const FAIXA = 13; // cada linha de barras de alerta, encostada no gráfico
+
+/** Em que linha fica a barra de cada alerta: na primeira em que não encosta em outra. */
+function emFaixas(avisos) {
+  const fins = [];
+  return avisos.map((a) => {
+    const livre = fins.findIndex((fim) => fim < a.de);
+    const faixa = livre < 0 ? fins.length : livre;
+    fins[faixa] = a.ate;
+    return faixa;
+  });
+}
+/** Altura da parte dos alertas, acima do gráfico. */
+const altoDos = (avisos) => (avisos.length ? avisos.length * AVISO + 9 + (Math.max(...emFaixas(avisos)) + 1) * FAIXA : 0);
 /** Altura do gráfico inteiro. */
-const alturaCom = (avisos) => 450 + avisos.length * AVISO;
+const alturaCom = (avisos) => 450 + altoDos(avisos);
 const VAO = 34; // entre a temperatura e a chuva
 const LETRA = 14;
 
 /**
  * @param dias { semana, dia, max, min, faixaMax, faixaMin, normal: [máx, mín], chance, mm, longe }: longe marca os da estendida
- * @param avisos { titulo, nivel, cor, de, ate, falta }: de e ate são posições em dias; falta diz quanto falta para começar
+ * @param avisos { titulo, quando, cor, de, ate, falta }: de e ate são posições em dias; falta diz quanto falta para começar
  * @param soma { mm } de chuva em todos os dias da estendida
  * @returns { pecas, x, coluna, topo, base } x: índice → centro da coluna
  */
 export function montarGrafico({ dias, avisos, soma }, largura) {
   const altura = alturaCom(avisos);
-  const inicio = avisos.length * AVISO;
+  const inicio = altoDos(avisos);
   const pecas = [];
   const coluna = (largura - ESQUERDA - DIREITA) / dias.length;
   const x = (i) => ESQUERDA + (i + 0.5) * coluna;
@@ -42,13 +56,17 @@ export function montarGrafico({ dias, avisos, soma }, largura) {
     texto('pouco confiável', de + 8, inicio + 17, { alinhar: 'left' });
     if (soma) texto(`soma: ${numero(soma.mm, 0)} mm`, (de + largura) / 2, chuva.base + 17, { forte: true });
   }
+  // os nomes, um embaixo do outro; as barras, sobre os dias. Cheio, em vigor; vazado, ainda não, como na lista de alertas
+  const faixas = emFaixas(avisos);
   avisos.forEach((a, i) => {
-    const [de, ate] = [x(a.de) - coluna / 2 + 2, x(a.ate) + coluna / 2 - 2];
-    const nome = `${a.titulo} · ${a.nivel}, ${a.falta ? 'previsto' : 'em vigor'}`;
-    const y = i * AVISO;
-    texto(nome, Math.max(0, Math.min(de, largura - larguraDe(nome))), y + 13, { alinhar: 'left', forte: true });
-    // cheia, em vigor; vazada, ainda não, como na lista de alertas
-    pecas.push({ tipo: a.falta ? 'moldura' : 'barra', x: de, y: y + 19, w: ate - de, h: 8, cor: `aviso-${a.cor}` });
+    const y = i * AVISO + 15;
+    const cor = `aviso-${a.cor}`;
+    pecas.push({ tipo: 'bola', x: 6, y: y - 5, r: 5, cor, vazada: a.falta > 0 });
+    texto(a.titulo, 18, y, { alinhar: 'left', forte: true });
+    texto(a.quando, 18 + larguraDe(a.titulo) + 8, y, { alinhar: 'left' });
+    const [de, ate] = [x(a.de) - coluna / 2 + 1.5, x(a.ate) + coluna / 2 - 1.5];
+    const topo = avisos.length * AVISO + 9 + faixas[i] * FAIXA;
+    pecas.push({ tipo: a.falta ? 'moldura' : 'barra', x: de, y: topo, w: ate - de, h: 9, cor });
   });
 
   const [menor, maior] = extremos(
@@ -179,7 +197,15 @@ const emSvg = {
       stroke: `var(--${p.cor})`,
       'stroke-width': 2,
     }),
-  bola: (p) => svg('circle', { cx: p.x, cy: p.y, r: p.r, fill: `var(--${p.cor})`, stroke: 'var(--fundo)', 'stroke-width': 1.5 }),
+  bola: (p) =>
+    svg('circle', {
+      cx: p.x,
+      cy: p.y,
+      r: p.r,
+      fill: p.vazada ? 'none' : `var(--${p.cor})`,
+      stroke: `var(--${p.vazada ? p.cor : 'fundo'})`,
+      'stroke-width': p.vazada ? 2 : 1.5,
+    }),
   texto: (p) =>
     svg(
       'text',
@@ -244,9 +270,9 @@ const naTela = {
     g.strokeRect(p.x + 1, p.y + 1, p.w - 2, p.h - 2);
   },
   bola(g, p, cor) {
-    g.fillStyle = cor[p.cor];
-    g.strokeStyle = cor.fundo;
-    g.lineWidth = 1.5;
+    g.fillStyle = cor[p.vazada ? 'fundo' : p.cor];
+    g.strokeStyle = cor[p.vazada ? p.cor : 'fundo'];
+    g.lineWidth = p.vazada ? 2 : 1.5;
     g.beginPath();
     g.arc(p.x, p.y, p.r, 0, 2 * Math.PI);
     g.fill();
