@@ -33,7 +33,7 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = schedule ]; then
             site="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/dados/indice.json?t=$(date +%s)"
             coleta=$(curl -sf --max-time 20 "$site" | jq '(.coletadoEm // 0) / 1000 | floor' || echo 0)
-            [ $(($(date +%s) - ${coleta:-0})) -lt 2700 ] && rodar=nao
+            [ $(($(date +%s) - ${coleta:-0})) -lt 900 ] && rodar=nao
           fi
           echo "rodar=$rodar" >> "$GITHUB_OUTPUT"
 
