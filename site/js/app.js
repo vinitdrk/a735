@@ -1,5 +1,5 @@
 // Arranque: liga as abas, os avisos, a atualização automática e o uso sem internet.
-import { recarregar, limparCaixa, lerMinhas, oIndice, sincronizar, usarEmbutido, esquecerAoVivo } from './dados.js';
+import { recarregar, limparCaixa, lerMinhas, lerRecentes, oIndice, sincronizar, usarEmbutido, esquecerAoVivo } from './dados.js';
 import { aoMudarTema, iniciarTema } from './cores.js';
 import { esconderDica } from './dica.js';
 import { aplicarEndereco, iniciarEstado, lerEndereco } from './estado.js';
@@ -134,6 +134,7 @@ async function iniciar() {
       return;
     }
   }
+  lerRecentes();
   const { repo } = oIndice();
   if (repo) {
     $('rodape-gh').hidden = false;

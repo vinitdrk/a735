@@ -1,9 +1,12 @@
 name: Atualizar site
 on:
   schedule:
-    # De hora em hora. O GitHub atrasa as execuções agendadas em horas e pula muitas: pedindo mais, o site não fica tanto tempo
-    # parado. A leitura de cada hora chega à rede por volta do minuto 36.
+    # O GitHub atrasa as execuções agendadas em horas e pula a maioria: de hora em hora, rodava só 4 vezes por dia. Pedindo 4 vezes
+    # por hora, mais delas escapam, e o trabalho "ver" descarta as que vêm logo depois de outra.
+    - cron: '12 * * * *'
+    - cron: '27 * * * *'
     - cron: '42 * * * *'
+    - cron: '57 * * * *'
   push:
     branches: [main]
   workflow_dispatch:
@@ -18,7 +21,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  ver:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      rodar: ${{ steps.idade.outputs.rodar }}
+    steps:
+      - id: idade
+        run: |
+          rodar=sim
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            site="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/dados/indice.json?t=$(date +%s)"
+            coleta=$(curl -sf --max-time 20 "$site" | jq '(.coletadoEm // 0) / 1000 | floor' || echo 0)
+            [ $(($(date +%s) - ${coleta:-0})) -lt 2700 ] && rodar=nao
+          fi
+          echo "rodar=$rodar" >> "$GITHUB_OUTPUT"
+
   atualizar:
+    needs: ver
+    if: needs.ver.outputs.rodar == 'sim'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment:

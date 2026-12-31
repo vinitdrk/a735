@@ -13,17 +13,41 @@ let edicao = 0;
 export const oIndice = () => indice;
 export const aEdicao = () => edicao;
 
+/** O navegador e o GitHub guardam cópias da página por uns minutos: sem isto, recarregar podia trazer de volta dados mais velhos. */
+const CHAVE_INDICE = 'a735.indice';
+const CHAVE_RECENTES = 'a735.recentes';
+function lembrado(chave) {
+  try {
+    return JSON.parse(localStorage.getItem(chave));
+  } catch {
+    return null;
+  }
+}
+function lembrar(chave, x) {
+  try {
+    localStorage.setItem(chave, JSON.stringify(x));
+  } catch {
+    // sem armazenamento, vale só para a visita
+  }
+}
+
 function usar(novo) {
   indice = novo;
   edicao++;
+  lembrar(CHAVE_INDICE, novo);
 }
+/** Começa pelo índice mais novo que se conhece: o que veio na página ou o último visto neste navegador. */
 export function usarEmbutido() {
+  let daPagina = null;
   try {
-    const x = JSON.parse(document.getElementById('indice').textContent);
-    if (x?.formato === FORMATO) usar(x);
+    daPagina = JSON.parse(document.getElementById('indice').textContent);
   } catch {
     // página sem índice embutido: sincronizar() busca o arquivo
   }
+  const [maisNovo] = [daPagina, lembrado(CHAVE_INDICE)]
+    .filter((x) => x?.formato === FORMATO)
+    .sort((a, b) => b.geradoEm - a.geradoEm);
+  if (maisNovo) usar(maisNovo);
   return Boolean(indice);
 }
 
@@ -35,8 +59,11 @@ export function recarregar() {
   location.reload();
 }
 
-/** Confere se o robô publicou algo novo. Devolve se os dados mudaram. */
-export async function sincronizar() {
+/**
+ * Confere se o robô publicou algo novo. Devolve se os dados mudaram.
+ * @param qualquer aceita também um índice mais velho: quando os arquivos do que está em uso não existem no servidor
+ */
+export async function sincronizar(qualquer = false) {
   const r = await fetch('dados/indice.json', { cache: 'no-cache' });
   if (!r.ok) throw Error(`O site respondeu ${r.status} ao pedir o índice dos dados.`);
   const novo = await r.json();
@@ -44,7 +71,7 @@ export async function sincronizar() {
     recarregar(); // só o código novo sabe ler estes dados
     return false;
   }
-  if (indice && novo.geradoEm <= indice.geradoEm) return false;
+  if (indice && (qualquer ? novo.geradoEm === indice.geradoEm : novo.geradoEm <= indice.geradoEm)) return false;
   usar(novo);
   return true;
 }
@@ -86,7 +113,7 @@ export async function comIndiceNovo(carga) {
   try {
     return await carga();
   } catch (e) {
-    if (!(e instanceof IndiceVelho) || !(await sincronizar())) throw e;
+    if (!(e instanceof IndiceVelho) || !(await sincronizar(true))) throw e;
     return carga();
   }
 }
@@ -184,8 +211,21 @@ export function descartarRepetidas() {
 const recentes = new Map(); // hora → 11 medidas
 export function receberLeituras(leituras) {
   for (const [hora, valores] of leituras) recentes.set(hora, valores);
-  if (leituras.length) edicao++;
+  if (!leituras.length) return;
+  edicao++;
+  lembrar(
+    CHAVE_RECENTES,
+    [...recentes].filter(([hora]) => hora > indice.obsAte),
+  );
 }
+/** As que este navegador já tinha buscado: ao recarregar, a página não volta para a hora da última coleta do robô. */
+export function lerRecentes() {
+  const velha = Date.now() / 36e5 - 48;
+  for (const [hora, valores] of lembrado(CHAVE_RECENTES) || [])
+    if (hora > velha && hora > indice.obsAte) recentes.set(hora, valores);
+}
+
+export const leiturasRecentes = () => [...recentes];
 
 /* ---------- medições ---------- */
 /** Primeira e última hora com medição, contando as que só este navegador tem. */

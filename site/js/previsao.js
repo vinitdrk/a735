@@ -2,7 +2,7 @@
 import { buscarLeituras } from './aovivo.js';
 import { arredondarChance, escreverAviso } from './avisos.js';
 import { ANTECEDENCIAS, nomeDoModelo } from './config.js';
-import { carregarClimatologia, carregarPrevisao, oIndice } from './dados.js';
+import { carregarClimatologia, carregarPrevisao, leiturasRecentes, oIndice } from './dados.js';
 import { ligarDica } from './dica.js';
 import { comMedicoes, leituraDoDia } from './dodia.js';
 import { comSinal, existe, extremos, numero, plural } from './numeros.js';
@@ -28,17 +28,22 @@ export async function abrir() {
 /* ---------- hoje, com o que a estação já mediu ---------- */
 const LER_A_CADA = 10 * 6e4;
 let lidaEm = 0;
-let novas = []; // leituras que chegaram depois da última vez que o robô rodou: { dia, h, leitura }
-
-async function lerEstacao() {
-  if (!previsao.dodia || !navigator.onLine || Date.now() - lidaEm < LER_A_CADA) return;
-  lidaEm = Date.now();
-  novas = (await buscarLeituras()).flatMap(([hora, valores]) => {
+const emUso = (leituras) =>
+  leituras.flatMap(([hora, valores]) => {
     const dia = diaDe(hora - 1);
     const leitura = leituraDoDia(valores);
     return leitura ? { dia, h: hora - inicioDoDia(dia), leitura } : [];
   });
-  if (novas.length) desenhar();
+/** Leituras que chegaram depois da última vez que o robô rodou: { dia, h, leitura }. Começa pelas que este navegador já tinha. */
+let novas = emUso(leiturasRecentes());
+
+async function lerEstacao() {
+  if (!previsao.dodia || !navigator.onLine || Date.now() - lidaEm < LER_A_CADA) return;
+  lidaEm = Date.now();
+  const chegaram = emUso(await buscarLeituras());
+  if (!chegaram.length) return;
+  novas = chegaram;
+  desenhar();
 }
 
 /**
