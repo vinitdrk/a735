@@ -1,6 +1,7 @@
 name: Atualizar site
 on:
   schedule:
+    # Reserva: quem mantém o ritmo é o relogio.yml, chamado ao fim de cada coleta.
     # O GitHub atrasa as execuções agendadas em horas e pula a maioria: de hora em hora, rodava só 4 vezes por dia. Pedindo 4 vezes
     # por hora, mais delas escapam, e o trabalho "ver" descarta as que vêm logo depois de outra.
     - cron: '12 * * * *'
@@ -10,6 +11,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      origem:
+        description: Quem chamou (o relógio preenche sozinho)
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -61,9 +67,11 @@ jobs:
         continue-on-error: true
       # o site muda a cada execução; o repositório, só a cada 5 horas, para não crescer à toa
       - name: Guardar os dados no repositório
+        env:
+          AUTOMATICA: ${{ github.event_name == 'schedule' || inputs.origem == 'relogio' }}
         run: |
           guardado=$(git show HEAD:dados/estado.json | jq '(.coletadoEm // 0) / 1000 | floor')
-          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ $(($(date +%s) - ${guardado:-0})) -lt 18000 ]; then exit 0; fi
+          if [ "$AUTOMATICA" = true ] && [ $(($(date +%s) - ${guardado:-0})) -lt 18000 ]; then exit 0; fi
           git config user.name 'robo-a735'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add dados
@@ -84,3 +92,17 @@ jobs:
       - name: Publicar alerta novo no ntfy
         run: node robo/notificar.mjs enviar
         continue-on-error: true
+
+  # mesmo se a coleta falhar, a próxima fica marcada
+  proxima:
+    needs: [ver, atualizar]
+    if: always() && needs.ver.outputs.rodar == 'sim'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Marcar a próxima coleta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run relogio.yml -R "$GITHUB_REPOSITORY"

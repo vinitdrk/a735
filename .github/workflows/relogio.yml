@@ -1,0 +1,33 @@
+name: Relógio
+# O agendamento do GitHub falha por horas. Aqui, cada coleta deixa marcada a seguinte: o ambiente "espera" segura este trabalho por
+# 50 minutos (temporizador em Settings → Environments, sem ocupar máquina) e só então o robô é chamado de novo.
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+# uma espera por vez: coleta nova recomeça a contagem
+concurrency:
+  group: relogio
+  cancel-in-progress: true
+
+jobs:
+  chamar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: espera
+    steps:
+      - name: Chamar o robô
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # sem o temporizador, um chamaria o outro sem parar
+          inicio=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" -q .created_at)
+          espera=$((($(date +%s) - $(date -d "$inicio" +%s)) / 60))
+          echo "Esperou $espera minutos"
+          if [ "$espera" -lt 20 ]; then
+            echo "::error::O ambiente espera está sem temporizador"
+            exit 1
+          fi
+          gh workflow run robo.yml -R "$GITHUB_REPOSITORY" -f origem=relogio
