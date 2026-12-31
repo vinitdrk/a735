@@ -64,7 +64,7 @@ export function recarregar() {
  * @param qualquer aceita também um índice mais velho: quando os arquivos do que está em uso não existem no servidor
  */
 export async function sincronizar(qualquer = false) {
-  const r = await fetch('dados/indice.json', { cache: 'no-cache' });
+  const r = await fetch(`dados/indice.json?t=${Date.now()}`, { cache: 'no-cache' });
   if (!r.ok) throw Error(`O site respondeu ${r.status} ao pedir o índice dos dados.`);
   const novo = await r.json();
   if (novo.formato !== FORMATO) {

@@ -13,6 +13,8 @@ import { atualizar, buscarAgora, esquecerBusca, iniciarValidacao, periodoAtual, 
 const ATRASADO = 9 * 36e5; // o site busca sozinho as previsões recentes
 const PARADO = 12 * 36e5; // aparece o aviso
 const CONFERIR_A_CADA = 10 * 6e4;
+/** Ao voltar para a página, confere mais cedo: quem volta quer ver o que há de novo. */
+const AO_VOLTAR = 6e4;
 
 /* ---------- abas ---------- */
 const abas = {
@@ -90,9 +92,9 @@ function avisarRobo() {
 /* ---------- atualização automática ---------- */
 let conferidoEm = Date.now();
 let diaConferido = hoje();
-async function conferir(forcar) {
+async function conferir(intervalo = CONFERIR_A_CADA) {
   avisarRobo();
-  if (document.hidden || !navigator.onLine || (!forcar && Date.now() - conferidoEm < CONFERIR_A_CADA)) return;
+  if (document.hidden || !navigator.onLine || Date.now() - conferidoEm < intervalo) return;
   conferidoEm = Date.now();
   const virouODia = hoje() !== diaConferido;
   diaConferido = hoje();
@@ -171,10 +173,11 @@ async function iniciar() {
   document.addEventListener('visibilitychange', () => {
     // saiu versão nova do site: troca enquanto ninguém está olhando
     if (document.hidden && codigoMudou()) location.reload();
-    else conferir();
+    else conferir(AO_VOLTAR);
   });
-  addEventListener('online', () => conferir(true));
-  setInterval(conferir, CONFERIR_A_CADA);
+  addEventListener('online', () => conferir(0));
+  setInterval(() => conferir(), CONFERIR_A_CADA);
+  navigator.serviceWorker?.addEventListener('message', (ev) => ev.data === 'chegou' && conferir(0));
 
   // o que não é urgente fica para quando a página estiver parada
   (window.requestIdleCallback || setTimeout)(async () => {
@@ -184,6 +187,7 @@ async function iniciar() {
     // a página já veio com um índice de até 10 minutos atrás: confere se há mais novo
     conferidoEm = 0;
     await conferir();
+    if (codigoMudou()) return recarregar(); // o navegador abriu uma página velha
     await limparCaixa(new URL('..', import.meta.url).pathname).catch(() => {});
     if (window.Notification?.permission === 'granted') await (await import('./notificacoes.js')).vigiar().catch(() => {});
   });

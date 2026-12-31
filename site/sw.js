@@ -27,7 +27,8 @@ async function guardado(pedido) {
 
 async function daRede(ev) {
   const caixa = await caches.open(CAIXA);
-  const chave = ev.request.mode === 'navigate' ? self.registration.scope : ev.request.url;
+  // o índice vai com a hora no endereço, para o GitHub não responder com a cópia dele
+  const chave = ev.request.mode === 'navigate' ? self.registration.scope : ev.request.url.split('?')[0];
   // o GitHub manda guardar tudo por 10 minutos; "no-cache" pergunta sempre se mudou, e a resposta costuma ser só "não"
   const rede = fetch(ev.request, { cache: 'no-cache' }).then(async (resposta) => {
     if (resposta.ok) await caixa.put(chave, resposta.clone());
@@ -36,7 +37,20 @@ async function daRede(ev) {
   ev.waitUntil(rede.catch(() => {}));
   const copia = await caixa.match(chave);
   if (!copia) return rede;
-  const demora = new Promise((resolver) => setTimeout(() => resolver(copia), PACIENCIA));
+  let mostrouCopia = false;
+  const demora = new Promise((resolver) =>
+    setTimeout(() => {
+      mostrouCopia = true;
+      resolver(copia);
+    }, PACIENCIA),
+  );
+  // a resposta que chegou tarde já está guardada: a página aberta com a cópia velha precisa saber
+  const avisar = rede.then(async (resposta) => {
+    // só se mudou: em rede lenta, avisar sempre faria a página perguntar sem parar
+    if (!mostrouCopia || resposta.headers.get('etag') === copia.headers.get('etag')) return;
+    for (const janela of await self.clients.matchAll({ type: 'window' })) janela.postMessage('chegou');
+  });
+  ev.waitUntil(avisar.catch(() => {}));
   return Promise.race([rede.catch(() => copia), demora]);
 }
 
