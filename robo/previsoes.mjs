@@ -19,8 +19,13 @@ export const RODADA_VELHA = 36;
 export const BASTANTE = MODELOS.length - 2;
 export const DIAS_POR_CONSULTA = 30;
 
-async function pedir(parametros, rota = `${ANTIGAS}/v1/forecast`) {
-  const { json, cabecalho } = await buscarJson(`${rota}?${PONTO}&${parametros}`, { valido: (j) => j?.hourly });
+/** O normal é responder em 5 segundos. Às vezes uma consulta trava, e insistir em outra é mais rápido que esperar por ela. */
+const CURTA = { tentativas: 3, limite: 25e3 };
+/** Meses de uma vez demoram mais. */
+const DEMORADA = { tentativas: 4, limite: 120e3 };
+
+async function pedir(parametros, rota = `${ANTIGAS}/v1/forecast`, paciencia = CURTA) {
+  const { json, cabecalho } = await buscarJson(`${rota}?${PONTO}&${parametros}`, { ...paciencia, valido: (j) => j?.hourly });
   // respeita o limite por minuto que o serviço informa
   const resta = cabecalho('x-ratelimit-remaining');
   if (resta && resta < 1.5 * cabecalho('x-ratelimit-cost')) {
@@ -115,13 +120,29 @@ const LONGOS = [
 /** No 15º dia a rodada do ECMWF das 0Z termina às 21h daqui: o que falta não muda a máxima nem a mínima. */
 const HORAS_LONGE = 20;
 
+const JUNTAS = 4;
+/** Pede algumas consultas ao mesmo tempo. @returns {Map} item → promessa; quem usa trata o erro de cada uma, na ordem que quiser */
+function pedirJuntas(itens, consulta) {
+  const vagas = Array(JUNTAS).fill(Promise.resolve());
+  return new Map(
+    itens.map((item, i) => {
+      const resposta = vagas[i % JUNTAS].then(() => consulta(item));
+      vagas[i % JUNTAS] = resposta.catch(() => {});
+      return [item, resposta];
+    }),
+  );
+}
+
+const pedirModelo = (id, a, b) =>
+  pedir(`hourly=${HORARIAS}&models=${id}&start_date=${iso(a)}&end_date=${iso(b)}`, undefined, b - a > 15 ? DEMORADA : CURTA);
+
 /**
- * Busca de um modelo os dias a…b, com todas as variáveis e antecedências.
+ * Guarda o que veio de um modelo, com todas as variáveis e antecedências.
+ * @param {object} H a resposta de pedirModelo
  * @param {number} hoje a partir de depois de amanhã, a previsão do mesmo dia é passageira
  * @returns {Promise<number>} quantos valores vieram
  */
-async function coletarModelo(id, a, b, hoje) {
-  const H = await pedir(`hourly=${HORARIAS}&models=${id}&start_date=${iso(a)}&end_date=${iso(b)}`);
+async function guardarModelo(id, H, hoje) {
   let n = 0;
   for (let i = 0; i < H.time.length; i++) {
     const hora = H.time[i] / 3600;
@@ -142,10 +163,13 @@ async function coletarModelo(id, a, b, hoje) {
 /** Busca os dias a…b em todos os modelos. Devolve os que responderam. */
 export async function coletar(a, b, hoje) {
   const feitos = new Set();
-  for (const { id } of MODELOS) {
-    if (semTempo()) break;
+  const respostas = pedirJuntas(
+    MODELOS.map(({ id }) => id),
+    (id) => pedirModelo(id, a, b),
+  );
+  for (const [id, resposta] of respostas) {
     try {
-      await coletarModelo(id, a, b, hoje);
+      await guardarModelo(id, await resposta, hoje);
       feitos.add(id);
     } catch (e) {
       aviso(`${id}, ${iso(a)} a ${iso(b)}: ${e.message}`);
@@ -170,7 +194,7 @@ export async function buscarHistoricoDosNovos(hoje) {
     while (b >= inicio && !semTempo()) {
       const a = Math.max(inicio, b - DIAS_POR_CONSULTA + 1);
       try {
-        const n = await coletarModelo(id, a, b, hoje);
+        const n = await guardarModelo(id, await pedirModelo(id, a, b), hoje);
         console.log(`histórico de ${id}, ${iso(a)} a ${iso(b)}: ${n} valores`);
         b = n ? a - 1 : inicio - 1; // um bloco vazio quer dizer que o arquivo dele começa depois
         registro[id] = iso(b + 1);
@@ -199,7 +223,7 @@ const ARQUIVO_DA_RODADA = {
 async function rodadaDe(servidor, modelo) {
   try {
     const url = `${servidor}/data/${ARQUIVO_DA_RODADA[modelo] || modelo}/static/meta.json`;
-    const { json } = await buscarJson(url, { tentativas: 3, limite: 30e3 });
+    const { json } = await buscarJson(url, { tentativas: 2, limite: 10e3 });
     return json.last_run_initialisation_time ? json.last_run_initialisation_time / 3600 : null;
   } catch {
     return null;
@@ -212,7 +236,7 @@ async function rodadaDe(servidor, modelo) {
  */
 export async function rodadas() {
   const horas = {};
-  for (const { id } of MODELOS) horas[id] = await rodadaDe(ANTIGAS, id);
+  await Promise.all(MODELOS.map(async ({ id }) => (horas[id] = await rodadaDe(ANTIGAS, id))));
   const noConjunto = await rodadaDe(CONJUNTOS, WN3);
   let rotaWN3;
   if (existe(noConjunto) && noConjunto >= (horas[WN3] ?? 0)) {
@@ -282,12 +306,15 @@ export async function atualizarAIFSconjunto(hoje) {
 /** Os dias que faltam para a previsão estendida, só da rodada atual. Se um modelo falhar, os outros bastam. */
 export async function coletarLonge(hoje, { rotaWN3 }) {
   const [a, b] = [hoje + DIAS + 1, hoje + DIAS_ESTENDIDA];
-  for (const id of LONGOS) {
-    if (semTempo()) return;
+  const apisDe = (id) => APIS.filter((api) => !SEM_RAJADA(id, api));
+  const respostas = pedirJuntas(LONGOS, (id) => {
     const rota = id === WN3 ? rotaWN3 : id === AIFS_CONJUNTO ? `${CONJUNTOS}/v1/ensemble` : undefined;
-    const apis = APIS.filter((api) => !SEM_RAJADA(id, api));
+    return pedir(`hourly=${apisDe(id).join(',')}&models=${id}&start_date=${iso(a)}&end_date=${iso(b)}`, rota);
+  });
+  for (const [id, resposta] of respostas) {
+    const apis = apisDe(id);
     try {
-      const H = await pedir(`hourly=${apis.join(',')}&models=${id}&start_date=${iso(a)}&end_date=${iso(b)}`, rota);
+      const H = await resposta;
       H.time.forEach((t, i) => {
         const hora = t / 3600;
         for (const api of apis) if (existe(H[api]?.[i])) guardarFutura(diaDe(hora), hora, api, id, H[api][i], longe);
