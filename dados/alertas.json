@@ -374,5 +374,5 @@
 "2026-12-29":{"a":[{"tipo":"calor","nivel":3,"de":0,"ate":1,"dias":8},{"tipo":"calor","nivel":2,"de":2,"ate":3,"depois":true}]},
 "2026-12-30":{"a":[{"tipo":"calor","nivel":3,"de":0,"ate":1,"dias":9},{"tipo":"calor","nivel":2,"de":2,"ate":2,"depois":true}]},
 "2026-12-31":{"a":[{"tipo":"calor","nivel":3,"de":0,"ate":0,"dias":9},{"tipo":"calor","nivel":2,"de":1,"ate":1,"depois":true},{"tipo":"queda","nivel":1,"de":2,"ate":2},{"tipo":"temporal","nivel":1,"de":2,"ate":2},{"tipo":"acumulado","nivel":1,"de":4,"ate":7}]},
-"2027-01-01":{"a":[{"tipo":"calor","nivel":3,"de":0,"ate":0,"dias":10},{"tipo":"temporal","nivel":1,"de":2,"ate":2},{"tipo":"acumulado","nivel":1,"de":3,"ate":7}]}
+"2027-01-01":{"a":[{"tipo":"calor","nivel":3,"de":0,"ate":0,"dias":10},{"tipo":"acumulado","nivel":1,"de":3,"ate":7}]}
 }
